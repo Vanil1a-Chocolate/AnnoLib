@@ -27,6 +27,7 @@
 - **刷怪蛋生成**：`@SpawnEgg` 为实体自动注册刷怪蛋物品，生成语言、物品模型和创造栏条目。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
+- **数据映射**：`@Fuel` / `@Compostable` 生成 NeoForge 燃料/堆肥数据映射；`@Flammable` 设置方块燃烧属性。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -338,6 +339,28 @@ public static final Item RUBY = ...;
 - 物品 id 不带命名空间时使用条目自己的 namespace。
 - 目前配方分类固定为 `RecipeCategory.MISC`；需要其他分类时请直接写 recipe JSON。
 
+### `@Fuel` / `@Compostable` / `@Flammable`
+
+```java
+@Fuel(burnTime = 1600)
+@Register("ruby")
+public static final Item RUBY = ...;
+
+@Compostable(chance = 0.65F, villager = true)
+@Register("ruby_apple")
+public static final Item RUBY_APPLE = ...;
+
+@Flammable(encouragement = 5, flammability = 20)
+@Register("ruby_fence")
+public static final Block RUBY_FENCE = ...;
+```
+
+- `@Fuel(burnTime = ...)`：把物品加入 `neoforge:data_maps/item/furnace_fuels.json`，`burnTime` 单位为 tick，200 tick 烧炼一个物品。
+- `@Compostable(chance = ..., villager = ...)`：把物品加入 `neoforge:data_maps/item/compostables.json`；`chance` 为 0-1，`villager` 表示村民能否使用。
+- `@Flammable(encouragement = ..., flammability = ...)`：NeoForge 1.21.1 没有燃烧数据映射，AnnoLib 会在 common setup 阶段调用 `FireBlock#setFlammable`；`encouragement` 控制火势蔓延速度，`flammability` 控制方块被烧毁的概率，常用值都是 `5` / `20`。
+- `@Fuel` / `@Compostable` 可以写在 `Item` 或 `Block` 条目上；方块会自动使用生成的 BlockItem。`@Flammable` 可以写在 `Block` 或 `BlockItem` 条目上。
+- 方块条目设置 `blockItem = false` 时，`@Fuel` / `@Compostable` 会跳过并打印警告。
+
 ### `@CreativeTab`
 
 ```java
@@ -453,6 +476,8 @@ src/generated/resources/assets/<modid>/lang/zh_cn.json
 src/generated/resources/assets/<modid>/models/item/<id>.json
 src/generated/resources/assets/<modid>/models/item/<entity_id>_spawn_egg.json
 src/generated/resources/assets/<modid>/models/block/<block_id>.json
+src/generated/resources/data/neoforge/data_maps/item/furnace_fuels.json
+src/generated/resources/data/neoforge/data_maps/item/compostables.json
 src/generated/resources/assets/<modid>/blockstates/<block_id>.json
 ```
 
@@ -558,6 +583,7 @@ AnnoLib.allTabs();
 - 物品/方块/BlockItem 模型生成
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
+- 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
 - 楼梯 / 台阶 / 栅栏模型生成（`ruby_stairs` / `ruby_slab` / `ruby_fence`）
 - 自定义创造栏
@@ -570,7 +596,9 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag 和 shaped/shapeless 配方
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
+- `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
+- 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）

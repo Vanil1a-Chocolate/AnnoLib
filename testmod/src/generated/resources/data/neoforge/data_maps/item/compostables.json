@@ -1,0 +1,8 @@
+{
+  "values": {
+    "testmod:ruby_apple": {
+      "can_villager_compost": true,
+      "chance": 0.65
+    }
+  }
+}

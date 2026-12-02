@@ -1,5 +1,7 @@
 package io.anno.testmod;
 
+import io.anno.annolib.api.Compostable;
+import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
 import io.anno.annolib.api.ShapelessRecipe;
@@ -18,10 +20,12 @@ public final class ModItems {
     @Translation(en = "Ruby", zhCn = "红宝石", value = {"ja_jp=ルビー"})
     @Tag("c:gems/ruby")
     @ShapelessRecipe(ingredients = "testmod:ruby_block", count = 9)
+    @Fuel(burnTime = 1600)
     public static final Item RUBY = new Item(new Item.Properties());
 
     @Register(value = "ruby_apple", tab = "testmod:main")
     @Translation(en = "Ruby Apple", zhCn = "红宝石苹果")
+    @Compostable(chance = 0.65F, villager = true)
     public static final Item RUBY_APPLE = new Item(new Item.Properties().food(
             new FoodProperties.Builder().nutrition(6).saturationModifier(0.8F).build()));
 

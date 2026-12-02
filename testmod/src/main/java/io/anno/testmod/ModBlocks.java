@@ -1,5 +1,6 @@
 package io.anno.testmod;
 
+import io.anno.annolib.api.Flammable;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.ModelType;
 import io.anno.annolib.api.Register;
@@ -47,6 +48,7 @@ public final class ModBlocks {
     @Register(value = "ruby_fence", tab = "testmod:main")
     @Translation(en = "Ruby Fence", zhCn = "红宝石栅栏")
     @Model(type = ModelType.FENCE)
+    @Flammable(encouragement = 5, flammability = 20)
     public static final Block RUBY_FENCE = new FenceBlock(BlockBehaviour.Properties.of()
             .strength(5.0F, 6.0F)
             .requiresCorrectToolForDrops()

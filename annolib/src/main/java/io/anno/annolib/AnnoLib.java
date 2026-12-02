@@ -21,8 +21,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FireBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLConstructModEvent;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
@@ -78,6 +81,7 @@ public class AnnoLib {
         }
         modEventBus.addListener(this::onConstruct);
         modEventBus.addListener(this::onRegister);
+        modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(this::onBuildTabContents);
         modEventBus.addListener(this::onLoadComplete);
     }
@@ -366,6 +370,10 @@ public class AnnoLib {
         return null;
     }
 
+    private void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(AnnoLib::applyFlammables);
+    }
+
     private void onLoadComplete(FMLLoadCompleteEvent event) {
         ensurePrepared();
         long registered = ENTRIES.stream().filter(entry -> entry.value() != null).count();
@@ -376,6 +384,29 @@ public class AnnoLib {
             if (!BuiltInRegistries.CREATIVE_MODE_TAB.containsKey(tabId)) {
                 LOGGER.warn("[AnnoLib] Creative tab {} is referenced by entries but was not registered", tabId);
             }
+        }
+    }
+
+    private static void applyFlammables() {
+        FireBlock fire = null;
+        for (ScannedEntry entry : ENTRIES) {
+            ScannedEntry.FlammableData data = entry.flammable();
+            if (data == null) {
+                continue;
+            }
+            Block block;
+            if (entry.value() instanceof Block value) {
+                block = value;
+            } else if (entry.value() instanceof BlockItem blockItem) {
+                block = blockItem.getBlock();
+            } else {
+                throw new AnnoLibException("@Flammable requires a Block or BlockItem entry: " + entry);
+            }
+            if (fire == null) {
+                fire = (FireBlock) Blocks.FIRE;
+            }
+            fire.setFlammable(block, data.encouragement(), data.flammability());
+            LOGGER.debug("[AnnoLib] Applied flammability {} to {}", data, entry);
         }
     }
 

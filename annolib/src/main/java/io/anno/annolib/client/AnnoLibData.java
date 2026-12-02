@@ -38,8 +38,12 @@ import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.client.model.generators.ModelFile;
 import net.neoforged.neoforge.common.data.BlockTagsProvider;
+import net.neoforged.neoforge.common.data.DataMapProvider;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.neoforge.registries.datamaps.builtin.Compostable;
+import net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel;
+import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
 
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -81,6 +85,7 @@ public final class AnnoLibData {
         if (event.includeServer()) {
             addTags(event, output, modId, entries, existing);
             addRecipes(event, output, modId, entries);
+            addDataMaps(event, output, modId, entries);
         }
         if (event.includeClient()) {
             addLanguages(event, output, modId, entries, tabs);
@@ -97,6 +102,17 @@ public final class AnnoLibData {
             return;
         }
         event.addProvider(new AnnoRecipeProvider(output, event.getLookupProvider(), modId, recipeEntries));
+    }
+
+    private static void addDataMaps(GatherDataEvent event, PackOutput output, String modId,
+                                    List<ScannedEntry> entries) {
+        List<ScannedEntry> dataEntries = entries.stream()
+                .filter(entry -> entry.fuel() != null || entry.compostable() != null)
+                .toList();
+        if (dataEntries.isEmpty()) {
+            return;
+        }
+        event.addProvider(new AnnoDataMapProvider(output, event.getLookupProvider(), modId, dataEntries));
     }
 
     private static void addTags(GatherDataEvent event, PackOutput output, String modId,
@@ -259,6 +275,21 @@ public final class AnnoLibData {
             }
             return fallback;
         }
+    }
+
+    private static Item itemForDataMap(ScannedEntry entry) {
+        if (entry.value() instanceof Item item) {
+            return item;
+        }
+        if (entry.value() instanceof Block) {
+            Item item = entry.blockItemValue();
+            if (item == null) {
+                AnnoLib.LOGGER.warn("[AnnoLib] Skipping data map entry for {}: blockItem is disabled", entry);
+            }
+            return item;
+        }
+        AnnoLib.LOGGER.warn("[AnnoLib] Skipping data map entry for {}: value is not an Item or Block", entry);
+        return null;
     }
 
     private static Item itemForTag(ScannedEntry entry) {
@@ -432,6 +463,44 @@ public final class AnnoLibData {
         @Override
         public String getName() {
             return name;
+        }
+    }
+
+    private static final class AnnoDataMapProvider extends DataMapProvider {
+        private final String modId;
+        private final List<ScannedEntry> entries;
+
+        private AnnoDataMapProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> lookup,
+                                    String modId, List<ScannedEntry> entries) {
+            super(output, lookup);
+            this.modId = modId;
+            this.entries = entries;
+        }
+
+        @Override
+        protected void gather(HolderLookup.Provider provider) {
+            var fuels = builder(NeoForgeDataMaps.FURNACE_FUELS);
+            var compostables = builder(NeoForgeDataMaps.COMPOSTABLES);
+
+            for (ScannedEntry entry : entries) {
+                Item item = itemForDataMap(entry);
+                if (item == null) {
+                    continue;
+                }
+                if (entry.fuel() != null) {
+                    fuels.add(BuiltInRegistries.ITEM.wrapAsHolder(item),
+                            new FurnaceFuel(entry.fuel().burnTime()), false);
+                }
+                if (entry.compostable() != null) {
+                    compostables.add(BuiltInRegistries.ITEM.wrapAsHolder(item),
+                            new Compostable(entry.compostable().chance(), entry.compostable().villager()), false);
+                }
+            }
+        }
+
+        @Override
+        public String getName() {
+            return "AnnoLib Data Maps: " + modId;
         }
     }
 

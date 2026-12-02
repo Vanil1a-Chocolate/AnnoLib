@@ -1,6 +1,9 @@
 package io.anno.annolib.internal;
 
+import io.anno.annolib.api.Compostable;
 import io.anno.annolib.api.CreativeTab;
+import io.anno.annolib.api.Flammable;
+import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
 import io.anno.annolib.api.ShapedRecipe;
@@ -71,6 +74,9 @@ public final class AnnotationScanner {
         ShapedRecipe shapedRecipe = hit.readAnnotation(ShapedRecipe.class);
         ShapelessRecipe shapelessRecipe = hit.readAnnotation(ShapelessRecipe.class);
         SpawnEgg spawnEgg = hit.readAnnotation(SpawnEgg.class);
+        Fuel fuel = hit.readAnnotation(Fuel.class);
+        Compostable compostable = hit.readAnnotation(Compostable.class);
+        Flammable flammable = hit.readAnnotation(Flammable.class);
 
         Class<?> annotatedClass = hit.loadClass();
         String className = hit.className();
@@ -149,11 +155,16 @@ public final class AnnotationScanner {
                 shapedRecipe, shapelessRecipe, namespace, path, hit.source());
         ScannedEntry.SpawnEggData spawnEggData = ScannedEntry.SpawnEggData.from(
                 spawnEgg, namespace, path, hit.source());
+        ScannedEntry.FuelData fuelData = ScannedEntry.FuelData.from(fuel, hit.source());
+        ScannedEntry.CompostableData compostableData = ScannedEntry.CompostableData.from(
+                compostable, hit.source());
+        ScannedEntry.FlammableData flammableData = ScannedEntry.FlammableData.from(
+                flammable, hit.source());
 
         return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
                 register.tab().trim(), register.blockItem(), modelData, translationData, tagData,
-                recipeData, spawnEggData);
+                recipeData, spawnEggData, fuelData, compostableData, flammableData);
     }
 
     private static ScannedTab readTab(AnnotationHit hit) {

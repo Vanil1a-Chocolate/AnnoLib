@@ -1,5 +1,8 @@
 package io.anno.annolib.internal;
 
+import io.anno.annolib.api.Compostable;
+import io.anno.annolib.api.Flammable;
+import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.ModelType;
 import io.anno.annolib.api.RegistryType;
@@ -39,6 +42,9 @@ public final class ScannedEntry {
     private final List<TagData> tags;
     private final List<RecipeData> recipes;
     private final SpawnEggData spawnEgg;
+    private final FuelData fuel;
+    private final CompostableData compostable;
+    private final FlammableData flammable;
 
     private RegistryType registryType;
     private Object value;
@@ -49,7 +55,8 @@ public final class ScannedEntry {
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
                         ModelData model, TranslationData translation, List<TagData> tags,
-                        List<RecipeData> recipes, SpawnEggData spawnEgg) {
+                        List<RecipeData> recipes, SpawnEggData spawnEgg, FuelData fuel,
+                        CompostableData compostable, FlammableData flammable) {
         this.ownerModId = ownerModId;
         this.field = field;
         this.annotatedClass = annotatedClass;
@@ -67,6 +74,9 @@ public final class ScannedEntry {
         this.tags = List.copyOf(tags);
         this.recipes = List.copyOf(recipes);
         this.spawnEgg = spawnEgg;
+        this.fuel = fuel;
+        this.compostable = compostable;
+        this.flammable = flammable;
     }
 
     public String ownerModId() {
@@ -135,6 +145,18 @@ public final class ScannedEntry {
 
     public SpawnEggData spawnEgg() {
         return spawnEgg;
+    }
+
+    public FuelData fuel() {
+        return fuel;
+    }
+
+    public CompostableData compostable() {
+        return compostable;
+    }
+
+    public FlammableData flammable() {
+        return flammable;
     }
 
     public Item spawnEggItem() {
@@ -421,6 +443,45 @@ public final class ScannedEntry {
     ) implements RecipeData {
         public ShapelessRecipeData {
             ingredients = List.copyOf(ingredients);
+        }
+    }
+
+    public record FuelData(int burnTime) {
+        public static FuelData from(Fuel annotation, String source) {
+            if (annotation == null) {
+                return null;
+            }
+            if (annotation.burnTime() < 1) {
+                throw new AnnoLibException("@Fuel burnTime must be positive on " + source);
+            }
+            return new FuelData(annotation.burnTime());
+        }
+    }
+
+    public record CompostableData(float chance, boolean villager) {
+        public static CompostableData from(Compostable annotation, String source) {
+            if (annotation == null) {
+                return null;
+            }
+            if (annotation.chance() < 0.0F || annotation.chance() > 1.0F) {
+                throw new AnnoLibException("@Compostable chance must be between 0 and 1 on " + source);
+            }
+            return new CompostableData(annotation.chance(), annotation.villager());
+        }
+    }
+
+    public record FlammableData(int encouragement, int flammability) {
+        public static FlammableData from(Flammable annotation, String source) {
+            if (annotation == null) {
+                return null;
+            }
+            if (annotation.encouragement() < 0 || annotation.encouragement() > 300) {
+                throw new AnnoLibException("@Flammable encouragement must be between 0 and 300 on " + source);
+            }
+            if (annotation.flammability() < 0 || annotation.flammability() > 300) {
+                throw new AnnoLibException("@Flammable flammability must be between 0 and 300 on " + source);
+            }
+            return new FlammableData(annotation.encouragement(), annotation.flammability());
         }
     }
 
