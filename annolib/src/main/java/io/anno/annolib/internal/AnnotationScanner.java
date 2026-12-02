@@ -3,6 +3,8 @@ package io.anno.annolib.internal;
 import io.anno.annolib.api.CreativeTab;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
+import io.anno.annolib.api.ShapedRecipe;
+import io.anno.annolib.api.ShapelessRecipe;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.Translation;
 import io.scannerlib.api.AnnotationHit;
@@ -65,6 +67,8 @@ public final class AnnotationScanner {
         Translation translation = hit.readAnnotation(Translation.class);
         Model model = hit.readAnnotation(Model.class);
         Tag tag = hit.readAnnotation(Tag.class);
+        ShapedRecipe shapedRecipe = hit.readAnnotation(ShapedRecipe.class);
+        ShapelessRecipe shapelessRecipe = hit.readAnnotation(ShapelessRecipe.class);
 
         Class<?> annotatedClass = hit.loadClass();
         String className = hit.className();
@@ -139,10 +143,12 @@ public final class AnnotationScanner {
         ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
         ScannedEntry.ModelData modelData = ScannedEntry.ModelData.from(model);
         List<ScannedEntry.TagData> tagData = ScannedEntry.TagData.from(tag, hit.source());
+        List<ScannedEntry.RecipeData> recipeData = ScannedEntry.RecipeData.from(
+                shapedRecipe, shapelessRecipe, namespace, path, hit.source());
 
         return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
-                register.tab().trim(), register.blockItem(), modelData, translationData, tagData);
+                register.tab().trim(), register.blockItem(), modelData, translationData, tagData, recipeData);
     }
 
     private static ScannedTab readTab(AnnotationHit hit) {

@@ -2,6 +2,8 @@ package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.RegistryType;
+import io.anno.annolib.api.ShapedRecipe;
+import io.anno.annolib.api.ShapelessRecipe;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.api.Translation;
@@ -33,6 +35,7 @@ public final class ScannedEntry {
     private final ModelData model;
     private final TranslationData translation;
     private final List<TagData> tags;
+    private final List<RecipeData> recipes;
 
     private RegistryType registryType;
     private Object value;
@@ -41,7 +44,8 @@ public final class ScannedEntry {
     public ScannedEntry(String ownerModId, boolean field, Class<?> annotatedClass, String className,
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
-                        ModelData model, TranslationData translation, List<TagData> tags) {
+                        ModelData model, TranslationData translation, List<TagData> tags,
+                        List<RecipeData> recipes) {
         this.ownerModId = ownerModId;
         this.field = field;
         this.annotatedClass = annotatedClass;
@@ -57,6 +61,7 @@ public final class ScannedEntry {
         this.model = model;
         this.translation = translation;
         this.tags = List.copyOf(tags);
+        this.recipes = List.copyOf(recipes);
     }
 
     public String ownerModId() {
@@ -117,6 +122,10 @@ public final class ScannedEntry {
 
     public List<TagData> tags() {
         return tags;
+    }
+
+    public List<RecipeData> recipes() {
+        return recipes;
     }
 
     public RegistryType registryType() {
@@ -221,6 +230,180 @@ public final class ScannedEntry {
             values.remove("en_us");
             values.remove("zh_cn");
             return new TranslationData(en, zhCn, values);
+        }
+    }
+
+    public sealed interface RecipeData permits ShapedRecipeData, ShapelessRecipeData {
+        ResourceLocation id();
+
+        ResourceLocation result();
+
+        int count();
+
+        static List<RecipeData> from(ShapedRecipe shaped, ShapelessRecipe shapeless,
+                                     String namespace, String path, String source) {
+            List<RecipeData> result = new ArrayList<>();
+            if (shaped != null) {
+                result.add(shaped(shaped, namespace, path, source));
+            }
+            if (shapeless != null) {
+                result.add(shapeless(shapeless, namespace, path, source));
+            }
+            return List.copyOf(result);
+        }
+
+        private static ShapedRecipeData shaped(ShapedRecipe recipe, String namespace,
+                                               String path, String source) {
+            String[] rows = recipe.pattern();
+            if (rows.length < 1 || rows.length > 3) {
+                throw new AnnoLibException("@ShapedRecipe pattern must have 1-3 rows on " + source);
+            }
+            int width = rows[0].length();
+            if (width < 1 || width > 3) {
+                throw new AnnoLibException("@ShapedRecipe rows must be 1-3 characters wide on " + source);
+            }
+            for (String row : rows) {
+                if (row.length() != width) {
+                    throw new AnnoLibException("@ShapedRecipe rows must have the same width on " + source);
+                }
+            }
+
+            Map<Character, String> keys = new LinkedHashMap<>();
+            for (String raw : recipe.key()) {
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                int equals = raw.indexOf('=');
+                if (equals <= 0 || equals >= raw.length() - 1) {
+                    throw new AnnoLibException("Invalid @ShapedRecipe key \"" + raw
+                            + "\"; expected symbol=ingredient on " + source);
+                }
+                String symbol = raw.substring(0, equals);
+                if (symbol.length() != 1 || symbol.charAt(0) == ' ') {
+                    throw new AnnoLibException("Invalid @ShapedRecipe symbol \"" + symbol + "\" on " + source);
+                }
+                char key = symbol.charAt(0);
+                String ingredient = normalizeIngredient(raw.substring(equals + 1), namespace, source);
+                if (keys.putIfAbsent(key, ingredient) != null) {
+                    throw new AnnoLibException("Duplicate @ShapedRecipe symbol \"" + key + "\" on " + source);
+                }
+            }
+
+            boolean used = false;
+            for (String row : rows) {
+                for (int i = 0; i < row.length(); i++) {
+                    char key = row.charAt(i);
+                    if (key == ' ') {
+                        continue;
+                    }
+                    if (!keys.containsKey(key)) {
+                        throw new AnnoLibException("Pattern symbol \"" + key
+                                + "\" is not defined in @ShapedRecipe on " + source);
+                    }
+                    used = true;
+                }
+            }
+            if (!used) {
+                throw new AnnoLibException("@ShapedRecipe pattern is empty on " + source);
+            }
+
+            ResourceLocation result = resolveResult(recipe.result(), namespace, path, source);
+            ResourceLocation id = resolveId(recipe.id(), result, source);
+            return new ShapedRecipeData(id, result, validateCount(recipe.count(), source),
+                    List.of(rows), keys);
+        }
+
+        private static ShapelessRecipeData shapeless(ShapelessRecipe recipe, String namespace,
+                                                     String path, String source) {
+            String[] rawIngredients = recipe.ingredients();
+            if (rawIngredients.length < 1 || rawIngredients.length > 9) {
+                throw new AnnoLibException("@ShapelessRecipe must have 1-9 ingredients on " + source);
+            }
+            List<String> ingredients = new ArrayList<>(rawIngredients.length);
+            for (String raw : rawIngredients) {
+                ingredients.add(normalizeIngredient(raw, namespace, source));
+            }
+
+            ResourceLocation result = resolveResult(recipe.result(), namespace, path, source);
+            ResourceLocation id = resolveId(recipe.id(), result, source);
+            return new ShapelessRecipeData(id, result, validateCount(recipe.count(), source),
+                    ingredients);
+        }
+
+        private static ResourceLocation resolveResult(String raw, String namespace,
+                                                      String path, String source) {
+            String value = raw == null ? "" : raw.trim();
+            try {
+                return value.isEmpty()
+                        ? ResourceLocation.fromNamespaceAndPath(namespace, path)
+                        : (value.contains(":")
+                        ? ResourceLocation.parse(value)
+                        : ResourceLocation.fromNamespaceAndPath(namespace, value));
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid recipe result \"" + raw + "\" on " + source, e);
+            }
+        }
+
+        private static ResourceLocation resolveId(String raw, ResourceLocation result, String source) {
+            String value = raw == null ? "" : raw.trim();
+            try {
+                if (value.isEmpty()) {
+                    return ResourceLocation.fromNamespaceAndPath(result.getNamespace(), result.getPath());
+                }
+                return value.contains(":")
+                        ? ResourceLocation.parse(value)
+                        : ResourceLocation.fromNamespaceAndPath(result.getNamespace(), value);
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid recipe id \"" + raw + "\" on " + source, e);
+            }
+        }
+
+        private static String normalizeIngredient(String raw, String namespace, String source) {
+            String value = raw == null ? "" : raw.trim();
+            if (value.isEmpty()) {
+                throw new AnnoLibException("Recipe ingredient must not be empty on " + source);
+            }
+            boolean tag = value.startsWith("#");
+            String id = tag ? value.substring(1) : value;
+            try {
+                ResourceLocation location = id.contains(":")
+                        ? ResourceLocation.parse(id)
+                        : ResourceLocation.fromNamespaceAndPath(namespace, id);
+                return (tag ? "#" : "") + location;
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid recipe ingredient \"" + raw + "\" on " + source, e);
+            }
+        }
+
+        private static int validateCount(int count, String source) {
+            if (count < 1 || count > 99) {
+                throw new AnnoLibException("Recipe result count must be 1-99 on " + source);
+            }
+            return count;
+        }
+    }
+
+    public record ShapedRecipeData(
+            ResourceLocation id,
+            ResourceLocation result,
+            int count,
+            List<String> pattern,
+            Map<Character, String> key
+    ) implements RecipeData {
+        public ShapedRecipeData {
+            pattern = List.copyOf(pattern);
+            key = Map.copyOf(key);
+        }
+    }
+
+    public record ShapelessRecipeData(
+            ResourceLocation id,
+            ResourceLocation result,
+            int count,
+            List<String> ingredients
+    ) implements RecipeData {
+        public ShapelessRecipeData {
+            ingredients = List.copyOf(ingredients);
         }
     }
 

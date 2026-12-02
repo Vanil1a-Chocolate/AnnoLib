@@ -13,14 +13,22 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
+import net.minecraft.data.recipes.RecipeCategory;
+import net.minecraft.data.recipes.RecipeOutput;
+import net.minecraft.data.recipes.RecipeProvider;
+import net.minecraft.data.recipes.ShapedRecipeBuilder;
+import net.minecraft.data.recipes.ShapelessRecipeBuilder;
 import net.minecraft.data.tags.ItemTagsProvider;
 import net.minecraft.data.tags.TagsProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
@@ -67,11 +75,23 @@ public final class AnnoLibData {
 
         if (event.includeServer()) {
             addTags(event, output, modId, entries, existing);
+            addRecipes(event, output, modId, entries);
         }
         if (event.includeClient()) {
             addLanguages(event, output, modId, entries, tabs);
             addModels(event, output, modId, entries, existing);
         }
+    }
+
+    private static void addRecipes(GatherDataEvent event, PackOutput output, String modId,
+                                   List<ScannedEntry> entries) {
+        List<ScannedEntry> recipeEntries = entries.stream()
+                .filter(entry -> !entry.recipes().isEmpty())
+                .toList();
+        if (recipeEntries.isEmpty()) {
+            return;
+        }
+        event.addProvider(new AnnoRecipeProvider(output, event.getLookupProvider(), modId, recipeEntries));
     }
 
     private static void addTags(GatherDataEvent event, PackOutput output, String modId,
@@ -137,6 +157,102 @@ public final class AnnoLibData {
                     }
                 }
             });
+        }
+    }
+
+    private static final class AnnoRecipeProvider extends RecipeProvider {
+        private final String modId;
+        private final List<ScannedEntry> entries;
+
+        private AnnoRecipeProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries,
+                                   String modId, List<ScannedEntry> entries) {
+            super(output, registries);
+            this.modId = modId;
+            this.entries = entries;
+        }
+
+        @Override
+        protected void buildRecipes(RecipeOutput output) {
+            for (ScannedEntry entry : entries) {
+                for (ScannedEntry.RecipeData recipe : entry.recipes()) {
+                    Item result = BuiltInRegistries.ITEM.get(recipe.result());
+                    if (result == Items.AIR) {
+                        AnnoLib.LOGGER.warn("[AnnoLib] Skipping recipe {}: result item {} is not registered",
+                                recipe.id(), recipe.result());
+                        continue;
+                    }
+                    if (recipe instanceof ScannedEntry.ShapedRecipeData shaped) {
+                        buildShaped(output, shaped, result);
+                    } else if (recipe instanceof ScannedEntry.ShapelessRecipeData shapeless) {
+                        buildShapeless(output, shapeless, result);
+                    }
+                }
+            }
+        }
+
+        private void buildShaped(RecipeOutput output, ScannedEntry.ShapedRecipeData recipe, Item result) {
+            ShapedRecipeBuilder builder = ShapedRecipeBuilder.shaped(
+                    RecipeCategory.MISC, result, recipe.count());
+            for (String row : recipe.pattern()) {
+                builder.pattern(row);
+            }
+            Ingredient first = null;
+            for (Map.Entry<Character, String> entry : recipe.key().entrySet()) {
+                Ingredient ingredient = ingredient(entry.getValue());
+                if (ingredient == null) {
+                    return;
+                }
+                if (first == null) {
+                    first = ingredient;
+                }
+                builder.define(entry.getKey(), ingredient);
+            }
+            builder.unlockedBy("has_ingredient", has(firstItem(first, result)));
+            builder.save(output, recipe.id());
+        }
+
+        private void buildShapeless(RecipeOutput output, ScannedEntry.ShapelessRecipeData recipe, Item result) {
+            ShapelessRecipeBuilder builder = ShapelessRecipeBuilder.shapeless(
+                    RecipeCategory.MISC, result, recipe.count());
+            Ingredient first = null;
+            for (String raw : recipe.ingredients()) {
+                Ingredient ingredient = ingredient(raw);
+                if (ingredient == null) {
+                    return;
+                }
+                if (first == null) {
+                    first = ingredient;
+                }
+                builder.requires(ingredient);
+            }
+            builder.unlockedBy("has_ingredient", has(firstItem(first, result)));
+            builder.save(output, recipe.id());
+        }
+
+        private Ingredient ingredient(String raw) {
+            if (raw.startsWith("#")) {
+                ResourceLocation tag = ResourceLocation.parse(raw.substring(1));
+                return Ingredient.of(TagKey.create(Registries.ITEM, tag));
+            }
+            ResourceLocation id = ResourceLocation.parse(raw);
+            Item item = BuiltInRegistries.ITEM.get(id);
+            if (item == Items.AIR) {
+                AnnoLib.LOGGER.warn("[AnnoLib] Skipping recipe ingredient {}: item is not registered", id);
+                return null;
+            }
+            return Ingredient.of(item);
+        }
+
+        private Item firstItem(Ingredient ingredient, Item fallback) {
+            if (ingredient == null) {
+                return fallback;
+            }
+            for (var stack : ingredient.getItems()) {
+                if (!stack.isEmpty()) {
+                    return stack.getItem();
+                }
+            }
+            return fallback;
         }
     }
 

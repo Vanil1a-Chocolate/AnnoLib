@@ -25,6 +25,7 @@
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
+- **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -276,6 +277,29 @@ public static final Block RUBY_BLOCK = ...;
 - 方块条目的 `ITEM` tag 自动使用自动生成的 BlockItem；`blockItem = false` 时会跳过并打印警告。
 - `runData` 输出到 `data/<namespace>/tags/item/...` 或 `data/<namespace>/tags/block/...`。
 
+### `@ShapedRecipe` / `@ShapelessRecipe`
+
+```java
+@ShapedRecipe(
+        pattern = {"###", "###", "###"},
+        key = {"#=testmod:ruby"}
+)
+@Register("ruby_block")
+public static final Block RUBY_BLOCK = ...;
+
+@ShapelessRecipe(ingredients = "testmod:ruby_block", count = 9)
+@Register("ruby")
+public static final Item RUBY = ...;
+```
+
+- `result` 为空时使用被注解条目的 id。
+- `id` 为空时使用 result 的 path。
+- `count` 支持 1-99。
+- 有序配方：`pattern` 为 1-3 行、每行 1-3 个字符，空格表示空位；`key` 格式为 `符号=物品` 或 `符号=#tag`。
+- 无序配方：`ingredients` 每项为物品 id 或 `#tag`；重复写同一项表示数量。
+- 物品 id 不带命名空间时使用条目自己的 namespace。
+- 目前配方分类固定为 `RecipeCategory.MISC`；需要其他分类时请直接写 recipe JSON。
+
 ### `@CreativeTab`
 
 ```java
@@ -476,8 +500,9 @@ AnnoLib.allTabs();
 - `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
 - 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
 - 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
-- 当前版本聚焦注册、datagen 和注解网络包，不包含：配方生成、实体属性、刷怪蛋、客户端渲染类型、配置文件。
+- 当前版本聚焦注册、datagen 和注解网络包，不包含：熔炉/切石机等特殊配方、实体属性、刷怪蛋、客户端渲染类型、配置文件。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
+- 合成配方目前支持 shaped / shapeless，分类固定为 `MISC`。
 - 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
 - 网络包目前只支持 PLAY 阶段的单向包；payload record 必须保持双端可加载。
 - 网络 handler 类采用懒加载，clientbound handler 不会在专用服务器上初始化。
@@ -492,6 +517,7 @@ AnnoLib.allTabs();
 - 中英文及其他语言
 - 物品/方块/BlockItem 模型生成
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
+- 有序/无序合成配方生成
 - 自定义创造栏
 - `runData` 数据生成
 - ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
@@ -502,7 +528,7 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate 和 item/block tag
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate、item/block tag 和 shaped/shapeless 配方
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 5 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
