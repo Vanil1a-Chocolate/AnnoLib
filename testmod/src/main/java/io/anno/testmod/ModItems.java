@@ -1,0 +1,28 @@
+package io.anno.testmod;
+
+import io.anno.annolib.api.Model;
+import io.anno.annolib.api.Register;
+import io.anno.annolib.api.Translation;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+
+public final class ModItems {
+    private ModItems() {
+    }
+
+    @Register(value = "ruby", tab = "testmod:main")
+    @Translation(en = "Ruby", zhCn = "红宝石", value = {"ja_jp=ルビー"})
+    public static final Item RUBY = new Item(new Item.Properties());
+
+    @Register(value = "ruby_apple", tab = "testmod:main")
+    @Translation(en = "Ruby Apple", zhCn = "红宝石苹果")
+    public static final Item RUBY_APPLE = new Item(new Item.Properties().food(
+            new FoodProperties.Builder().nutrition(6).saturationModifier(0.8F).build()));
+
+    @Register(value = "ruby_sword_field", tab = "testmod:main")
+    @Translation(en = "Ruby Sword (field)", zhCn = "红宝石剑（字段）")
+    @Model(handheld = true)
+    public static final Item RUBY_SWORD = new SwordItem(Tiers.DIAMOND, new Item.Properties());
+}

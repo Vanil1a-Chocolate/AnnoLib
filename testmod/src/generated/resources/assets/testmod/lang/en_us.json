@@ -1,0 +1,8 @@
+{
+  "block.testmod.ruby_block": "Block of Ruby",
+  "item.testmod.ruby": "Ruby",
+  "item.testmod.ruby_apple": "Ruby Apple",
+  "item.testmod.ruby_sword": "Ruby Sword (class)",
+  "item.testmod.ruby_sword_field": "Ruby Sword (field)",
+  "itemGroup.testmod.main": "Test Mod"
+}

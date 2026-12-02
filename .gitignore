@@ -1,0 +1,25 @@
+# Gradle
+.gradle/
+build/
+out/
+repo/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# Runtime
+run/
+runs/
+run-data/
+logs/
+
+# Generated caches
+src/generated/resources/.cache/
+
+# Datagen cache
+**/src/generated/resources/.cache/

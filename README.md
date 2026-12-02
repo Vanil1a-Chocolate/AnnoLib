@@ -1,0 +1,441 @@
+# AnnoLib + ScannerLib
+
+面向 NeoForge **1.21.1** 的注解驱动注册方案，由两个独立 mod 组成：
+
+- **ScannerLib**（`scannerlib`）：通用注解扫描库。任何模组都可以声明自己要扫描的注解，ScannerLib 扫描所有模组一次并提供全局索引。
+- **AnnoLib**（`annolib`）：注册库。使用 ScannerLib 的扫描结果完成 `@Register`、语言/模型 datagen、创造栏等功能。
+
+- Minecraft: **1.21.1**
+- NeoForge: **21.1.222**
+- Java: **21**
+- ScannerLib mod id: `scannerlib`
+- AnnoLib mod id: `annolib`
+
+## 特性
+
+- **扫描与注册解耦**：ScannerLib 只负责发现注解，AnnoLib 只负责解释 `@Register` 并注册；其他模组/其他 lib 可以复用同一份扫描索引。
+- **零配置扫描**：注册层不需要 `@AnnotationConfig`。ScannerLib 扫描所有已加载模组并建立全局索引，AnnoLib 查询 `@Register` 结果。
+- **自定义注解可声明**：用 `@ScanAnnotations(MyAnnotation.class)` 声明后，ScannerLib 会全局索引该注解，不需要每个模组重复写扫描代码。
+- **正确的命名空间**：每个条目默认注册到**它所属模组**的命名空间下，不会出现所有物品都跑到 `annolib:` 的问题。
+- **字段 + 类两种写法**：
+  - 静态字段：完整控制构造函数、`Item.Properties`、食物、工具等参数（推荐）。
+  - 类注解：保留旧项目那种“无参构造 + 自动实例化”的写法。
+- **自动推断注册表**：根据字段类型或类继承链判断是 `Item`、`Block`、`EntityType` 等；也支持自定义注册表。
+- **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
+- **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
+- **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
+- **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
+- **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
+
+## 项目结构
+
+```
+anno/
+├── annolib/     # NeoForge 注册 lib
+├── testmod/     # 示例模组（字段式、类式、食物、方块、BlockItem、创造栏、自定义扫描注解）
+└── README.md
+
+../scannerlib/   # 独立的跨加载器扫描库工程
+```
+
+## 构建
+
+```bash
+# Windows
+gradlew.bat build
+
+# 运行示例模组的数据生成
+gradlew.bat :testmod:runData
+
+# 启动示例客户端
+gradlew.bat :testmod:runClient
+```
+
+## 在其他模组中接入
+
+### 1. 获取依赖
+
+ScannerLib 是独立工程，先发布它：
+
+```bash
+cd ../scannerlib
+gradlew.bat :api:publishToMavenLocal
+gradlew.bat :neoforge:publishToMavenLocal
+
+cd ../anno
+gradlew.bat :annolib:publishToMavenLocal
+```
+
+然后在你的模组 `build.gradle` 中：
+
+```groovy
+repositories {
+    mavenLocal()
+    // 或者使用仓库生成的本地 maven：
+    // maven { url = uri("path/to/scannerlib/api/repo") }
+    // maven { url = uri("path/to/scannerlib/neoforge/repo") }
+    // maven { url = uri("path/to/anno/annolib/repo") }
+}
+
+dependencies {
+    // 注册功能
+    implementation "io.anno:annolib:1.1.0"
+
+    // NeoForge 运行时需要 ScannerLib 的 NeoForge 实现
+    implementation "io.scannerlib:scannerlib-neoforge:1.1.0"
+
+    // 如果直接使用 @ScanAnnotations / AnnotationScan，再加：
+    // compileOnly "io.scannerlib:scannerlib-api:1.1.0"
+}
+```
+
+如果是在同一个 Gradle 多项目里开发（像 `testmod` 那样），用：
+
+```groovy
+dependencies {
+    compileOnly project(':annolib')
+    compileOnly "io.scannerlib:scannerlib-api:${scannerlib_version}"
+    localRuntime project(':annolib')
+    localRuntime "io.scannerlib:scannerlib-neoforge:${scannerlib_version}"
+}
+```
+
+> **运行时需要同时安装 `scannerlib-neoforge` 和 `annolib` 两个 jar。** ScannerLib 是独立底层库，不是 AnnoLib 的子模块。
+
+### 2. 声明运行时依赖
+
+在你的 `src/main/resources/META-INF/neoforge.mods.toml` 中：
+
+```toml
+[[dependencies.你的modid]]
+modId = "annolib"
+type = "required"
+versionRange = "[1.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+```
+
+`annolib` 自己会要求 `scannerlib`，所以两个 jar 都要在 `mods/` 里。如果使用方直接声明了 `@ScanAnnotations` 或调用 `AnnotationScan`，再额外加：
+
+```toml
+[[dependencies.你的modid]]
+modId = "scannerlib"
+type = "required"
+versionRange = "[1.1.0,)"
+ordering = "AFTER"
+side = "BOTH"
+```
+
+### 3. 开始使用
+
+不需要在模组主类里写任何初始化代码，也不需要 `@AnnotationConfig`。直接写条目即可：
+
+```java
+public final class ModItems {
+    @Register("ruby")
+    @Translation(en = "Ruby", zhCn = "红宝石")
+    public static final Item RUBY = new Item(new Item.Properties());
+}
+```
+
+ScannerLib 会在启动时扫描所有模组，AnnoLib 查询 `@Register` 结果，并在 `RegisterEvent` 中注册为 `你的modid:ruby`。
+
+## ScannerLib（独立扫描库）
+
+> ScannerLib 的完整文档见 [`../scannerlib/README.md`](../scannerlib/README.md)。ScannerLib 是独立的 NeoForge/Fabric 扫描库，不属于 AnnoLib。
+
+ScannerLib 不包含任何注册逻辑。任何模组都可以声明自己的注解：
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.FIELD)
+public @interface MyEntry {
+    String value();
+}
+
+// 放在任意类上；ScannerLib 会全局扫描所有模组中的 @MyEntry
+@ScanAnnotations(MyEntry.class)
+public final class MyScanConfig {
+}
+```
+
+查询：
+
+```java
+AnnotationIndex index = AnnotationScan.index();
+
+for (AnnotationHit hit : index.find(MyEntry.class, ElementType.FIELD)) {
+    String owner = hit.ownerModId();       // 来源模组
+    String className = hit.className();
+    String fieldName = hit.memberName();
+
+    String raw = hit.string("value");      // 只包含显式写出的值
+    MyEntry anno = hit.readAnnotation(MyEntry.class); // 带注解默认值
+}
+
+// 只看某个模组
+index.find(MyEntry.class, "testmod");
+```
+
+- `AnnotationScan.index()` 第一次调用时扫描，之后使用缓存。
+- `AnnotationHit.readAnnotation(...)` 支持 TYPE / FIELD / METHOD / CONSTRUCTOR。
+- 原始值不包含注解默认值；需要默认值时用 `readAnnotation(...)`。
+- 扫描是全局的，结果通过 `ownerModId` 区分来源。
+
+## 注解说明
+
+### `@Register`
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `value` | `""` | 注册 id（冒号后的部分）。为空时从字段名/类名自动转 snake_case。也可以写成 `"namespace:path"`。 |
+| `namespace` | `""` | 命名空间，默认是条目所属模组的 modid。 |
+| `registry` | `""` | 显式指定注册表，例如 `"minecraft:item"`、`"mymod:custom"`。 |
+| `type` | `Object.class` | 显式指定注册表值类型，例如 `Item.class`。为空时自动推断。 |
+| `tab` | `""` | 创造栏 id。不带命名空间时使用条目自己的命名空间，例如 `"main"`；原版栏写 `"minecraft:building_blocks"`。 |
+| `blockItem` | `true` | 方块是否自动注册同 id 的 `BlockItem`。自己注册 BlockItem 时设为 `false`。 |
+
+支持的目标：
+
+```java
+// 静态字段（推荐）
+@Register("ruby")
+public static final Item RUBY = new Item(new Item.Properties());
+
+// 类（需要无参构造）
+@Register("ruby_sword")
+public class RubySword extends SwordItem {
+    public RubySword() {
+        super(Tiers.DIAMOND, new Item.Properties());
+    }
+}
+```
+
+自动 id 转换示例：
+
+- `RUBY_SWORD` → `ruby_sword`
+- `RubySword` → `ruby_sword`
+- `rubySword` → `ruby_sword`
+
+### `@Translation`
+
+```java
+@Register("ruby_apple")
+@Translation(
+    en = "Ruby Apple",
+    zhCn = "红宝石苹果",
+    value = {"ja_jp=ルビーアップル"}
+)
+public static final Item RUBY_APPLE = ...;
+```
+
+- `en` 为空时自动从 id 生成，例如 `ruby_sword` → `Ruby Sword`。
+- `zhCn` 为空时不会生成中文键。
+- `value` 支持任意 locale，格式为 `locale=文本`（也支持 `locale:文本`）。
+
+### `@Model`
+
+```java
+@Register("ruby_sword")
+@Model(handheld = true) // 使用 item/handheld 父模型
+public static final Item RUBY_SWORD = ...;
+
+@Register("ruby")
+@Model(texture = "item/custom_ruby") // 自定义纹理
+public static final Item CUSTOM_RUBY = ...;
+
+@Register("special_block")
+@Model(generate = false) // 自己写 blockstate/模型
+public static final Block SPECIAL_BLOCK = ...;
+```
+
+- 默认物品纹理：`<namespace>:item/<id>`
+- 默认方块纹理：`<namespace>:block/<id>`
+- 纹理不存在时 datagen 会**跳过**该模型并打印警告，不会让整个数据生成失败。
+- 方块默认生成 `cube_all` 模型。自定义形状的方块请使用 `generate = false` 并自行生成。
+
+### `@CreativeTab`
+
+```java
+@CreativeTab(value = "main", icon = "ruby")
+@Translation(en = "Test Mod", zhCn = "测试模组")
+public final class ModTabs {
+}
+```
+
+- 定义在任意类上即可。
+- `icon` 为空时使用该创造栏的第一个条目作为图标。
+- 条目通过 `@Register(tab = "你的modid:main")` 加入；同一个命名空间下可以省略命名空间，写成 `"main"`。
+- 也支持直接加入原版创造栏：`@Register(tab = "minecraft:building_blocks")`。
+
+完整示例：
+
+```java
+@Register(value = "ruby_sword", tab = "testmod:main")
+@Translation(en = "Ruby Sword", zhCn = "红宝石剑")
+@Model(handheld = true)
+public class RubySword extends SwordItem {
+    public RubySword() {
+        super(Tiers.DIAMOND, new Item.Properties());
+    }
+}
+```
+
+## Datagen
+
+AnnoLib 会为**每个模组**挂接 `GatherDataEvent`，只生成该模组自己的条目。
+
+在你的模组 `build.gradle` 中启用数据生成：
+
+```groovy
+runs {
+    data {
+        arguments.addAll '--mod', project.mod_id, '--all',
+                '--output', file('src/generated/resources/').getAbsolutePath(),
+                '--existing', file('src/main/resources/').getAbsolutePath()
+    }
+}
+
+sourceSets.main.resources {
+    srcDir('src/generated/resources')
+}
+```
+
+纹理放在：
+
+```
+src/main/resources/assets/<modid>/textures/item/<id>.png
+src/main/resources/assets/<modid>/textures/block/<id>.png
+```
+
+然后运行（本仓库的示例模组）：
+
+```bash
+gradlew.bat :testmod:runData
+```
+
+在你的模组项目里通常就是 `gradlew.bat runData`。
+
+会生成：
+
+```
+src/generated/resources/assets/<modid>/lang/en_us.json
+src/generated/resources/assets/<modid>/lang/zh_cn.json
+src/generated/resources/assets/<modid>/models/item/<id>.json
+src/generated/resources/assets/<modid>/models/block/<block_id>.json
+src/generated/resources/assets/<modid>/blockstates/<block_id>.json
+```
+
+说明：
+
+- 语言 provider 会**合并**目标模组已有的 lang 文件，不会把你自己 `LanguageProvider` 生成的内容整个覆盖掉。
+- 因为使用合并策略，删除某个条目后对应的旧 lang key 不会自动消失；需要时删除生成的 lang 文件再运行 `runData`。
+- 模型 provider 会直接生成 `models/item` / `models/block` / `blockstates` 文件。如果某个条目的模型你希望完全自己控制，请写 `@Model(generate = false)`，避免两边生成同一个文件。
+
+## 方块与 BlockItem
+
+默认情况下：
+
+```java
+@Register("ruby_block")
+@Translation(en = "Block of Ruby", zhCn = "红宝石块")
+public static final Block RUBY_BLOCK = new Block(BlockBehaviour.Properties.of()
+        .strength(5.0F, 6.0F)
+        .requiresCorrectToolForDrops());
+```
+
+会同时注册：
+
+- `你的modid:ruby_block`（Block）
+- `你的modid:ruby_block`（BlockItem）
+- 方块模型、blockstate、BlockItem 模型
+- 如果写了 `tab`，创造栏里加入的是 BlockItem
+
+如果你自己注册 BlockItem（例如需要自定义物品属性），把方块注解改成：
+
+```java
+@Register(value = "ruby_block", blockItem = false)
+```
+
+然后自己注册一个同 id 或不同 id 的 `BlockItem` 条目。
+
+## 自定义注册表
+
+AnnoLib 内置了常用原版注册表映射：`Item`、`Block`、`EntityType`、`BlockEntityType`、`MobEffect`、`SoundEvent`、`ParticleType`、`CreativeModeTab`、`MenuType`、`RecipeSerializer`、`RecipeType`、`Attribute`、`Fluid`、`Potion`、`Enchantment`、`DataComponentType`。
+
+自定义注册表先注册映射：
+
+```java
+RegistryType.register(MyThing.class, MyRegistries.MY_THING, "my_thing");
+```
+
+推荐放在模组构造函数或 `NewRegistryEvent` 监听器里（必须在第一个 `RegisterEvent` 之前）。然后：
+
+```java
+@Register(value = "example", registry = "mymod:my_thing")
+public static final MyThing EXAMPLE = new MyThing(...);
+```
+
+或者省略 `registry`，只要字段类型能匹配到已注册的 `RegistryType` 即可。
+
+> AnnoLib 只负责**向已存在的注册表注册条目**，不会创建新的注册表。新注册表请使用 NeoForge 的 `NewRegistryEvent` / `RegistryBuilder`。
+
+## 运行时 API
+
+```java
+// 取类注解条目的实例
+RubySword sword = AnnoLib.get(RubySword.class);
+
+// 取方块自动生成的 BlockItem
+Item blockItem = AnnoLib.getBlockItem(ModBlocks.RUBY_BLOCK);
+
+// 取所有扫描结果（主要给 datagen/调试用）
+AnnoLib.allEntries();
+AnnoLib.allTabs();
+```
+
+字段式条目的实例直接使用字段本身即可，不需要 `AnnoLib.get`。
+
+## 行为与限制
+
+- 条目注册在**第一个 `RegisterEvent`** 时统一准备；自定义 `RegistryType` 必须在这之前注册好。
+- 字段式条目会在注册时加载并初始化其所在类。不要在字段初始化时访问尚不可用的注册表。
+- 字段值必须是最终要注册的对象本身（例如 `Item`、`Block`），不支持 `DeferredHolder` / `DeferredItem` 之类的包装类型。
+- 类式条目需要**无参构造**，并且类必须是可实例化的；`@Translation` / `@Model` 写在类上。
+- 字段式条目把 `@Translation` / `@Model` 写在字段上；写在持有类上不会应用到字段条目。
+- 一个 jar 推荐只包含一个 mod。一个 jar 多个 mod 时，注解条目会归到第一个 mod 的命名空间；可以用 `@Register(namespace = "...")` 覆盖。
+- `namespace` 覆盖会改变条目的注册命名空间，也会改变 datagen 生成的资源命名空间；`runData` 只会为对应命名空间的模组生成资源。
+- `scannerlib` 和 `annolib` 是两个独立 mod，运行时需要同时安装；`annolib` 会在 `neoforge.mods.toml` 中要求 `scannerlib`。
+- `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
+- 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
+- 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
+- 当前版本聚焦注册与 datagen，不包含：配方/标签生成、实体属性、刷怪蛋、网络包、客户端渲染类型、配置文件。
+- 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
+
+## 示例模组
+
+`testmod` 展示了：
+
+- 字段式普通物品、食物、剑
+- 类式物品
+- 方块 + 自动 BlockItem
+- 中英文及其他语言
+- 物品/方块/BlockItem 模型生成
+- 自定义创造栏
+- `runData` 数据生成
+- ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
+
+## 验证状态
+
+本仓库在开发机上已验证：
+
+- `gradlew.bat build` 构建通过
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型和 blockstate
+- `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 5 个条目加入 `testmod:main` 创造栏
+- `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
+- ScannerLib 日志确认索引 3 种注解、8 个使用点，来自 3 个模组
+- `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
+
+## 许可
+
+MIT

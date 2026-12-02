@@ -1,0 +1,286 @@
+package io.anno.annolib.client;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.anno.annolib.AnnoLib;
+import io.anno.annolib.internal.AnnoLibException;
+import io.anno.annolib.internal.ScannedEntry;
+import io.anno.annolib.internal.ScannedTab;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.CachedOutput;
+import net.minecraft.data.DataProvider;
+import net.minecraft.data.PackOutput;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
+import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
+import net.neoforged.neoforge.client.model.generators.ModelFile;
+import net.neoforged.neoforge.common.data.ExistingFileHelper;
+import net.neoforged.neoforge.data.event.GatherDataEvent;
+
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CompletableFuture;
+
+/**
+ * Generates language files, item models and block models for annotated entries.
+ */
+public final class AnnoLibData {
+    private AnnoLibData() {
+    }
+
+    public static void onGatherData(GatherDataEvent event) {
+        String modId = event.getModContainer().getModId();
+        if (!event.getMods().contains(modId)) {
+            return;
+        }
+        if (!event.includeClient()) {
+            return;
+        }
+
+        List<ScannedEntry> entries = AnnoLib.allEntries().stream()
+                .filter(entry -> entry.namespace().equals(modId) && entry.value() != null)
+                .toList();
+        List<ScannedTab> tabs = AnnoLib.allTabs().stream()
+                .filter(tab -> tab.id().getNamespace().equals(modId))
+                .toList();
+        if (entries.isEmpty() && tabs.isEmpty()) {
+            return;
+        }
+
+        PackOutput output = event.getGenerator().getPackOutput();
+        ExistingFileHelper existing = event.getExistingFileHelper();
+
+        addLanguages(event, output, modId, entries, tabs);
+        addModels(event, output, modId, entries, existing);
+    }
+
+    private static void addLanguages(GatherDataEvent event, PackOutput output, String modId,
+                                     List<ScannedEntry> entries, List<ScannedTab> tabs) {
+        Map<String, Map<String, String>> byLocale = new LinkedHashMap<>();
+        byLocale.put("en_us", new LinkedHashMap<>());
+
+        for (ScannedEntry entry : entries) {
+            String key = entry.translationKey();
+            put(byLocale, "en_us", key, entry.translation().en());
+            put(byLocale, "zh_cn", key, entry.translation().zhCn());
+            entry.translation().others().forEach((locale, text) -> put(byLocale, locale, key, text));
+        }
+        for (ScannedTab tab : tabs) {
+            String key = tab.translationKey();
+            put(byLocale, "en_us", key, tab.translation().en());
+            put(byLocale, "zh_cn", key, tab.translation().zhCn());
+            tab.translation().others().forEach((locale, text) -> put(byLocale, locale, key, text));
+        }
+
+        byLocale.forEach((locale, values) -> {
+            if (!values.isEmpty()) {
+                event.addProvider(new AnnoLanguageProvider(output, modId, locale, values));
+            }
+        });
+    }
+
+    private static void put(Map<String, Map<String, String>> byLocale, String locale, String key, String value) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        byLocale.computeIfAbsent(locale, ignored -> new LinkedHashMap<>()).put(key, value);
+    }
+
+    private static void addModels(GatherDataEvent event, PackOutput output, String modId,
+                                  List<ScannedEntry> entries, ExistingFileHelper existing) {
+        List<ScannedEntry> items = entries.stream()
+                .filter(entry -> isRegistry(entry, Registries.ITEM) && entry.model().generate())
+                .toList();
+        List<ScannedEntry> blocks = entries.stream()
+                .filter(entry -> isRegistry(entry, Registries.BLOCK) && entry.model().generate())
+                .toList();
+
+        if (!items.isEmpty()) {
+            event.addProvider(new AnnoItemModelProvider(output, modId, existing, items));
+        }
+        if (!blocks.isEmpty()) {
+            event.addProvider(new AnnoBlockStateProvider(output, modId, existing, blocks));
+        }
+    }
+
+    private static boolean isRegistry(ScannedEntry entry, net.minecraft.resources.ResourceKey<?> key) {
+        return entry.registryType() != null
+                && entry.registryType().registryKey().location().equals(key.location());
+    }
+
+    static ResourceLocation resolveTexture(ScannedEntry entry, String folder) {
+        String raw = entry.model().texture();
+        if (raw == null || raw.isBlank()) {
+            return ResourceLocation.fromNamespaceAndPath(entry.namespace(), folder + "/" + entry.path());
+        }
+        if (raw.startsWith("textures/")) {
+            raw = raw.substring("textures/".length());
+        }
+        if (raw.endsWith(".png")) {
+            raw = raw.substring(0, raw.length() - ".png".length());
+        }
+        try {
+            ResourceLocation location = raw.contains(":")
+                    ? ResourceLocation.parse(raw)
+                    : ResourceLocation.fromNamespaceAndPath(entry.namespace(), raw);
+            if (!location.getPath().contains("/")) {
+                location = ResourceLocation.fromNamespaceAndPath(location.getNamespace(), folder + "/" + location.getPath());
+            }
+            return location;
+        } catch (Exception e) {
+            throw new AnnoLibException("Invalid texture \"" + raw + "\" on " + entry.source(), e);
+        }
+    }
+
+    private static boolean textureExists(ExistingFileHelper existing, ResourceLocation texture) {
+        return existing.exists(texture, PackType.CLIENT_RESOURCES, ".png", "textures");
+    }
+
+    private static ResourceLocation modelPath(ResourceLocation id, String folder) {
+        return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), folder + "/" + id.getPath());
+    }
+
+    /**
+     * Merges AnnoLib's translations with the file produced by the owning mod's
+     * own language provider. The AnnoLib listener runs at LOWEST priority so it
+     * sees the other provider's output first; keys not owned by AnnoLib are kept.
+     */
+    private static final class AnnoLanguageProvider implements DataProvider {
+        private final String name;
+        private final Path path;
+        private final Map<String, String> values;
+
+        private AnnoLanguageProvider(PackOutput output, String modid, String locale, Map<String, String> values) {
+            this.name = "AnnoLib Languages: " + locale + " for mod: " + modid;
+            this.path = output.getOutputFolder(PackOutput.Target.RESOURCE_PACK)
+                    .resolve(modid).resolve("lang").resolve(locale + ".json");
+            this.values = values;
+        }
+
+        @Override
+        public CompletableFuture<?> run(CachedOutput cache) {
+            Map<String, String> merged = new TreeMap<>();
+            if (Files.exists(path)) {
+                try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+                    JsonObject existing = JsonParser.parseReader(reader).getAsJsonObject();
+                    existing.entrySet().forEach(entry -> {
+                        if (entry.getValue().isJsonPrimitive()) {
+                            merged.put(entry.getKey(), entry.getValue().getAsString());
+                        }
+                    });
+                } catch (Exception e) {
+                    AnnoLib.LOGGER.warn("[AnnoLib] Could not merge existing language file {}; it will be overwritten",
+                            path, e);
+                }
+            }
+            merged.putAll(values);
+
+            JsonObject json = new JsonObject();
+            merged.forEach(json::addProperty);
+            return DataProvider.saveStable(cache, json, path);
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+    }
+
+    private static final class AnnoItemModelProvider extends ItemModelProvider {
+        private final String modId;
+        private final List<ScannedEntry> entries;
+        private final ExistingFileHelper existing;
+
+        private AnnoItemModelProvider(PackOutput output, String modid, ExistingFileHelper existing,
+                                      List<ScannedEntry> entries) {
+            super(output, modid, existing);
+            this.modId = modid;
+            this.entries = entries;
+            this.existing = existing;
+        }
+
+        @Override
+        public String getName() {
+            return "AnnoLib Item Models: " + modId;
+        }
+
+        @Override
+        protected void registerModels() {
+            for (ScannedEntry entry : entries) {
+                Item item = (Item) entry.value();
+                ResourceLocation id = entry.id();
+
+                if (item instanceof BlockItem blockItem) {
+                    ResourceLocation blockId = BuiltInRegistries.BLOCK.getKey(blockItem.getBlock());
+                    if (blockId == null) {
+                        AnnoLib.LOGGER.warn("[AnnoLib] Skipping item model for {}: its BlockItem has no registered block",
+                                id);
+                        continue;
+                    }
+                    withExistingParent(modelPath(id, "item").toString(), modelPath(blockId, "block"));
+                    continue;
+                }
+
+                ResourceLocation texture = resolveTexture(entry, "item");
+                if (!textureExists(existing, texture)) {
+                    AnnoLib.LOGGER.warn("[AnnoLib] Skipping item model for {}: texture {} not found", id, texture);
+                    continue;
+                }
+                String parent = entry.model().handheld() ? "item/handheld" : "item/generated";
+                getBuilder(modelPath(id, "item").toString())
+                        .parent(new ModelFile.UncheckedModelFile(parent))
+                        .texture("layer0", texture);
+            }
+        }
+    }
+
+    private static final class AnnoBlockStateProvider extends BlockStateProvider {
+        private final String modId;
+        private final List<ScannedEntry> entries;
+        private final ExistingFileHelper existing;
+
+        private AnnoBlockStateProvider(PackOutput output, String modid, ExistingFileHelper existing,
+                                       List<ScannedEntry> entries) {
+            super(output, modid, existing);
+            this.modId = modid;
+            this.entries = entries;
+            this.existing = existing;
+        }
+
+        @Override
+        public String getName() {
+            return "AnnoLib Block States: " + modId;
+        }
+
+        @Override
+        protected void registerStatesAndModels() {
+            for (ScannedEntry entry : entries) {
+                Block block = (Block) entry.value();
+                ResourceLocation id = entry.id();
+                ResourceLocation texture = resolveTexture(entry, "block");
+                if (!textureExists(existing, texture)) {
+                    AnnoLib.LOGGER.warn("[AnnoLib] Skipping block model for {}: texture {} not found", id, texture);
+                    continue;
+                }
+
+                ResourceLocation blockModelPath = modelPath(id, "block");
+                ModelFile model = models().cubeAll(blockModelPath.toString(), texture);
+                simpleBlock(block, model);
+                if (entry.blockItem() && entry.blockItemValue() != null) {
+                    itemModels().withExistingParent(modelPath(id, "item").toString(), blockModelPath);
+                }
+            }
+        }
+    }
+}
