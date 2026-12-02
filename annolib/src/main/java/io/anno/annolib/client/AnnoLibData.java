@@ -3,22 +3,29 @@ package io.anno.annolib.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.anno.annolib.AnnoLib;
+import io.anno.annolib.api.TagType;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedTab;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
+import net.minecraft.data.tags.ItemTagsProvider;
+import net.minecraft.data.tags.TagsProvider;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.client.model.generators.ModelFile;
+import net.neoforged.neoforge.common.data.BlockTagsProvider;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
@@ -44,9 +51,6 @@ public final class AnnoLibData {
         if (!event.getMods().contains(modId)) {
             return;
         }
-        if (!event.includeClient()) {
-            return;
-        }
 
         List<ScannedEntry> entries = AnnoLib.allEntries().stream()
                 .filter(entry -> entry.namespace().equals(modId) && entry.value() != null)
@@ -61,8 +65,105 @@ public final class AnnoLibData {
         PackOutput output = event.getGenerator().getPackOutput();
         ExistingFileHelper existing = event.getExistingFileHelper();
 
-        addLanguages(event, output, modId, entries, tabs);
-        addModels(event, output, modId, entries, existing);
+        if (event.includeServer()) {
+            addTags(event, output, modId, entries, existing);
+        }
+        if (event.includeClient()) {
+            addLanguages(event, output, modId, entries, tabs);
+            addModels(event, output, modId, entries, existing);
+        }
+    }
+
+    private static void addTags(GatherDataEvent event, PackOutput output, String modId,
+                                List<ScannedEntry> entries, ExistingFileHelper existing) {
+        List<ScannedEntry> blockEntries = entries.stream()
+                .filter(entry -> entry.tags().stream().anyMatch(tag -> tag.type() == TagType.BLOCK))
+                .toList();
+        List<ScannedEntry> itemEntries = entries.stream()
+                .filter(entry -> entry.tags().stream().anyMatch(tag -> tag.type() == TagType.ITEM))
+                .toList();
+
+        if (blockEntries.isEmpty() && itemEntries.isEmpty()) {
+            return;
+        }
+
+        CompletableFuture<HolderLookup.Provider> lookup = event.getLookupProvider();
+
+        if (!blockEntries.isEmpty()) {
+            event.addProvider(new BlockTagsProvider(output, lookup, modId, existing) {
+                @Override
+                public String getName() {
+                    return "AnnoLib Block Tags: " + modId;
+                }
+
+                @Override
+                protected void addTags(HolderLookup.Provider provider) {
+                    for (ScannedEntry entry : blockEntries) {
+                        if (!(entry.value() instanceof Block block)) {
+                            AnnoLib.LOGGER.warn("[AnnoLib] Skipping block tags for {}: value is not a Block", entry);
+                            continue;
+                        }
+                        for (ScannedEntry.TagData tag : entry.tags()) {
+                            if (tag.type() == TagType.BLOCK) {
+                                tag(BlockTags.create(resolveTagId(entry, tag.id()))).add(block);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        if (!itemEntries.isEmpty()) {
+            event.addProvider(new ItemTagsProvider(output, lookup,
+                    CompletableFuture.completedFuture(TagsProvider.TagLookup.<Block>empty()),
+                    modId, existing) {
+                @Override
+                public String getName() {
+                    return "AnnoLib Item Tags: " + modId;
+                }
+
+                @Override
+                protected void addTags(HolderLookup.Provider provider) {
+                    for (ScannedEntry entry : itemEntries) {
+                        Item item = itemForTag(entry);
+                        if (item == null) {
+                            continue;
+                        }
+                        for (ScannedEntry.TagData tag : entry.tags()) {
+                            if (tag.type() == TagType.ITEM) {
+                                tag(ItemTags.create(resolveTagId(entry, tag.id()))).add(item);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    private static Item itemForTag(ScannedEntry entry) {
+        if (entry.value() instanceof Item item) {
+            return item;
+        }
+        if (entry.value() instanceof Block) {
+            Item item = entry.blockItemValue();
+            if (item == null) {
+                AnnoLib.LOGGER.warn("[AnnoLib] Skipping item tags for {}: blockItem is disabled", entry);
+            }
+            return item;
+        }
+        AnnoLib.LOGGER.warn("[AnnoLib] Skipping item tags for {}: value is not an Item or Block", entry);
+        return null;
+    }
+
+    private static ResourceLocation resolveTagId(ScannedEntry entry, String raw) {
+        String value = raw.trim();
+        try {
+            return value.contains(":")
+                    ? ResourceLocation.parse(value)
+                    : ResourceLocation.fromNamespaceAndPath(entry.namespace(), value);
+        } catch (Exception e) {
+            throw new AnnoLibException("Invalid tag id \"" + raw + "\" on " + entry.source(), e);
+        }
     }
 
     private static void addLanguages(GatherDataEvent event, PackOutput output, String modId,

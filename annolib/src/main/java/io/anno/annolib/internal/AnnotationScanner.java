@@ -3,6 +3,7 @@ package io.anno.annolib.internal;
 import io.anno.annolib.api.CreativeTab;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
+import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.Translation;
 import io.scannerlib.api.AnnotationHit;
 import io.scannerlib.api.AnnotationIndex;
@@ -63,6 +64,7 @@ public final class AnnotationScanner {
         }
         Translation translation = hit.readAnnotation(Translation.class);
         Model model = hit.readAnnotation(Model.class);
+        Tag tag = hit.readAnnotation(Tag.class);
 
         Class<?> annotatedClass = hit.loadClass();
         String className = hit.className();
@@ -136,10 +138,11 @@ public final class AnnotationScanner {
         Class<?> explicitType = register.type() == Object.class ? null : register.type();
         ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
         ScannedEntry.ModelData modelData = ScannedEntry.ModelData.from(model);
+        List<ScannedEntry.TagData> tagData = ScannedEntry.TagData.from(tag, hit.source());
 
         return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
-                register.tab().trim(), register.blockItem(), modelData, translationData);
+                register.tab().trim(), register.blockItem(), modelData, translationData, tagData);
     }
 
     private static ScannedTab readTab(AnnotationHit hit) {

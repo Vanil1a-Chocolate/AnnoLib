@@ -2,6 +2,7 @@ package io.anno.testmod;
 
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
+import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.Translation;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
@@ -14,6 +15,7 @@ public final class ModItems {
 
     @Register(value = "ruby", tab = "testmod:main")
     @Translation(en = "Ruby", zhCn = "红宝石", value = {"ja_jp=ルビー"})
+    @Tag("c:gems/ruby")
     public static final Item RUBY = new Item(new Item.Properties());
 
     @Register(value = "ruby_apple", tab = "testmod:main")

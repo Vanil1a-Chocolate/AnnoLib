@@ -24,6 +24,7 @@
 - **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
+- **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -255,6 +256,26 @@ public static final Block SPECIAL_BLOCK = ...;
 - 纹理不存在时 datagen 会**跳过**该模型并打印警告，不会让整个数据生成失败。
 - 方块默认生成 `cube_all` 模型。自定义形状的方块请使用 `generate = false` 并自行生成。
 
+### `@Tag`
+
+```java
+@Tag("c:gems/ruby")
+@Register("ruby")
+@Translation(en = "Ruby", zhCn = "红宝石")
+public static final Item RUBY = ...;
+
+@Tag(value = "c:storage_blocks/ruby", type = {TagType.BLOCK, TagType.ITEM})
+@Register("ruby_block")
+@Translation(en = "Block of Ruby", zhCn = "红宝石块")
+public static final Block RUBY_BLOCK = ...;
+```
+
+- `value` 支持一个或多个 tag。
+- `type` 支持 `TagType.ITEM` / `TagType.BLOCK`，默认 `ITEM`。
+- 不带命名空间的 tag 使用条目自己的 namespace；`c:` 用于公共 tag。
+- 方块条目的 `ITEM` tag 自动使用自动生成的 BlockItem；`blockItem = false` 时会跳过并打印警告。
+- `runData` 输出到 `data/<namespace>/tags/item/...` 或 `data/<namespace>/tags/block/...`。
+
 ### `@CreativeTab`
 
 ```java
@@ -455,7 +476,8 @@ AnnoLib.allTabs();
 - `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
 - 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
 - 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
-- 当前版本聚焦注册、datagen 和注解网络包，不包含：配方/标签生成、实体属性、刷怪蛋、客户端渲染类型、配置文件。
+- 当前版本聚焦注册、datagen 和注解网络包，不包含：配方生成、实体属性、刷怪蛋、客户端渲染类型、配置文件。
+- Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
 - 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
 - 网络包目前只支持 PLAY 阶段的单向包；payload record 必须保持双端可加载。
 - 网络 handler 类采用懒加载，clientbound handler 不会在专用服务器上初始化。
@@ -469,6 +491,7 @@ AnnoLib.allTabs();
 - 方块 + 自动 BlockItem
 - 中英文及其他语言
 - 物品/方块/BlockItem 模型生成
+- item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 自定义创造栏
 - `runData` 数据生成
 - ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
@@ -479,7 +502,7 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型和 blockstate
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate 和 item/block tag
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 5 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）

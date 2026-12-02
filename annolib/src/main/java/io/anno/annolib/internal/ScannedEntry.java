@@ -2,11 +2,15 @@ package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.RegistryType;
+import io.anno.annolib.api.Tag;
+import io.anno.annolib.api.TagType;
 import io.anno.annolib.api.Translation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -28,6 +32,7 @@ public final class ScannedEntry {
     private final boolean blockItem;
     private final ModelData model;
     private final TranslationData translation;
+    private final List<TagData> tags;
 
     private RegistryType registryType;
     private Object value;
@@ -36,7 +41,7 @@ public final class ScannedEntry {
     public ScannedEntry(String ownerModId, boolean field, Class<?> annotatedClass, String className,
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
-                        ModelData model, TranslationData translation) {
+                        ModelData model, TranslationData translation, List<TagData> tags) {
         this.ownerModId = ownerModId;
         this.field = field;
         this.annotatedClass = annotatedClass;
@@ -51,6 +56,7 @@ public final class ScannedEntry {
         this.blockItem = blockItem;
         this.model = model;
         this.translation = translation;
+        this.tags = List.copyOf(tags);
     }
 
     public String ownerModId() {
@@ -107,6 +113,10 @@ public final class ScannedEntry {
 
     public TranslationData translation() {
         return translation;
+    }
+
+    public List<TagData> tags() {
+        return tags;
     }
 
     public RegistryType registryType() {
@@ -211,6 +221,40 @@ public final class ScannedEntry {
             values.remove("en_us");
             values.remove("zh_cn");
             return new TranslationData(en, zhCn, values);
+        }
+    }
+
+    public record TagData(TagType type, String id) {
+        public static List<TagData> from(Tag annotation, String source) {
+            if (annotation == null) {
+                return List.of();
+            }
+            TagType[] types = annotation.type();
+            if (types.length == 0) {
+                types = new TagType[]{TagType.ITEM};
+            }
+            List<TagData> result = new ArrayList<>();
+            for (String raw : annotation.value()) {
+                if (raw == null || raw.isBlank()) {
+                    continue;
+                }
+                String id = raw.trim();
+                try {
+                    if (id.contains(":")) {
+                        ResourceLocation.parse(id);
+                    } else {
+                        ResourceLocation.fromNamespaceAndPath("test", id);
+                    }
+                } catch (Exception e) {
+                    throw new AnnoLibException("Invalid tag id \"" + raw + "\" on " + source, e);
+                }
+                for (TagType type : types) {
+                    if (type != null) {
+                        result.add(new TagData(type, id));
+                    }
+                }
+            }
+            return List.copyOf(result);
         }
     }
 
