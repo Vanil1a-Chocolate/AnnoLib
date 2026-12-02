@@ -23,3 +23,9 @@ src/generated/resources/.cache/
 
 # Datagen cache
 **/src/generated/resources/.cache/
+
+# Logs and crash files
+*.log
+hs_err_pid*
+*.hprof
+.DS_Store

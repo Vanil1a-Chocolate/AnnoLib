@@ -6,6 +6,7 @@ import io.anno.annolib.internal.AnnotationScanner;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedTab;
+import io.anno.annolib.internal.network.AnnoLibNetwork;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -66,6 +67,12 @@ public class AnnoLib {
     private static volatile boolean prepared;
 
     public AnnoLib(IEventBus modEventBus) {
+        try {
+            AnnoLibNetwork.install();
+        } catch (Throwable throwable) {
+            LOGGER.warn("[AnnoLib] Automatic packet registration setup failed; "
+                    + "call AnnoLibNetwork.register(modEventBus, MODID) manually", throwable);
+        }
         modEventBus.addListener(this::onConstruct);
         modEventBus.addListener(this::onRegister);
         modEventBus.addListener(this::onBuildTabContents);

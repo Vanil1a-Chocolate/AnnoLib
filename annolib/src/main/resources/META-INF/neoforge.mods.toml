@@ -11,6 +11,8 @@ Annotation-driven registration library for NeoForge.
 Uses ScannerLib's global annotation index to find @Register entries,
 registers them under the owning mod's namespace, and generates language files,
 item/block models and creative tabs with datagen.
+Also provides annotation-driven network packets with automatic payload
+registration, codecs and sending helpers.
 '''
 
 [[dependencies.${mod_id}]]

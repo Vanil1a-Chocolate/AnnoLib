@@ -25,6 +25,7 @@
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
+- **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
 
 ## 项目结构
@@ -79,7 +80,7 @@ repositories {
 
 dependencies {
     // 注册功能
-    implementation "io.anno:annolib:1.1.0"
+    implementation "io.anno:annolib:1.2.0"
 
     // NeoForge 运行时需要 ScannerLib 的 NeoForge 实现
     implementation "io.scannerlib:scannerlib-neoforge:1.1.0"
@@ -110,7 +111,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.1.0,)"
+versionRange = "[1.2.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -281,6 +282,51 @@ public class RubySword extends SwordItem {
 }
 ```
 
+### `@Packet` / `@PacketHandler`
+
+AnnoLib 会自动注册网络包，不需要写 `RegisterPayloadHandlersEvent` 监听器。
+
+```java
+@Packet(value = "sync_config", direction = PacketDirection.PLAY_TO_CLIENT)
+public record SyncConfigPacket(String key, String value) {
+}
+```
+
+```java
+@PacketHandler(SyncConfigPacket.class)
+public final class ClientSyncHandler {
+    public static void handle(SyncConfigPacket packet, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            // 客户端逻辑
+        });
+    }
+}
+```
+
+发送：
+
+```java
+AnnoPackets.sendToServer(new RequestPacket());
+AnnoPackets.sendToPlayer(player, new SyncConfigPacket("theme", "dark"));
+AnnoPackets.sendToAllPlayers(new SyncConfigPacket("theme", "dark"));
+AnnoPackets.sendToPlayersTrackingEntity(entity, new SyncConfigPacket("theme", "dark"));
+```
+
+工作方式：
+
+- AnnoLib 会遍历所有 mod 的事件总线，自动挂接 `RegisterPayloadHandlersEvent`；
+- 每个 mod 只注册 `annolib_c2s` / `annolib_s2c` 两个内部通道，用户侧不需要自己写 payload 类型；
+- 自动 codec 支持：`boolean` / `byte` / `short` / `int` / `long` / `float` / `double`、`String`、`UUID`、`ResourceLocation`、`ItemStack`、`BlockPos`、`Component`、`enum`、`byte[]`、`CompoundTag`、`Tag`；
+- 需要自定义格式时，在 record 里写静态 `CODEC` 字段，或写 `@Packet(codec = "字段名")`；
+- handler 类懒加载，clientbound handler 不会在专用服务器上加载，客户端专用代码可以安全地放在 handler 类里。
+
+限制：
+
+- 目前只支持 PLAY 阶段的单向包；
+- payload record 必须在双端可加载，不要把客户端专用类放进 record 字段；
+- handler 方法必须是 `public static void handle(PayloadType, IPayloadContext)`；
+- 如果某个环境无法自动 hook，可在主类构造函数调用 `AnnoLibNetwork.register(modEventBus, MODID)` 作为 fallback。
+
 ## Datagen
 
 AnnoLib 会为**每个模组**挂接 `GatherDataEvent`，只生成该模组自己的条目。
@@ -409,8 +455,10 @@ AnnoLib.allTabs();
 - `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
 - 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
 - 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
-- 当前版本聚焦注册与 datagen，不包含：配方/标签生成、实体属性、刷怪蛋、网络包、客户端渲染类型、配置文件。
+- 当前版本聚焦注册、datagen 和注解网络包，不包含：配方/标签生成、实体属性、刷怪蛋、客户端渲染类型、配置文件。
 - 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
+- 网络包目前只支持 PLAY 阶段的单向包；payload record 必须保持双端可加载。
+- 网络 handler 类采用懒加载，clientbound handler 不会在专用服务器上初始化。
 
 ## 示例模组
 
@@ -424,6 +472,7 @@ AnnoLib.allTabs();
 - 自定义创造栏
 - `runData` 数据生成
 - ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
+- 注解网络包：客户端登录发送 `TestRequestPacket`，服务端回复 `TestResponsePacket`
 
 ## 验证状态
 
@@ -433,8 +482,12 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型和 blockstate
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 5 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
-- ScannerLib 日志确认索引 3 种注解、8 个使用点，来自 3 个模组
+- `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
+- `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
+- `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
+- ScannerLib 日志确认索引 5 种注解、12 个使用点，来自 3 个模组
 - `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
+- 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
 
 ## 许可
 
