@@ -4,6 +4,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.logging.LogUtils;
 import io.anno.annolib.api.AnnoCommand;
 import io.anno.annolib.api.Command;
+import io.anno.annolib.api.Config;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.client.AnnoLibKeyMappings;
 import io.anno.annolib.internal.AnnotationScanner;
@@ -33,12 +34,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FireBlock;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.event.lifecycle.FMLConstructModEvent;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -84,6 +89,7 @@ public class AnnoLib {
 
     private static volatile boolean scanned;
     private static volatile boolean prepared;
+    private static boolean configsRegistered;
 
     public AnnoLib(IEventBus modEventBus) {
         try {
@@ -183,6 +189,64 @@ public class AnnoLib {
             throw e;
         } catch (Throwable t) {
             throw new AnnoLibException("Annotation scan failed", t);
+        }
+
+        registerConfigs();
+    }
+
+    private static void registerConfigs() {
+        if (configsRegistered) {
+            return;
+        }
+        configsRegistered = true;
+
+        for (AnnotationHit hit : AnnotationScan.index().find(Config.class, ElementType.FIELD)) {
+            Config annotation = hit.readAnnotation(Config.class);
+            if (annotation == null) {
+                continue;
+            }
+            if (annotation.type() == ModConfig.Type.CLIENT && FMLEnvironment.dist != Dist.CLIENT) {
+                continue;
+            }
+            Class<?> owner = hit.loadClass();
+            Field field;
+            try {
+                field = owner.getDeclaredField(hit.memberName());
+            } catch (NoSuchFieldException e) {
+                throw new AnnoLibException("Cannot find @Config field " + hit.source(), e);
+            }
+            if (!Modifier.isStatic(field.getModifiers())) {
+                throw new AnnoLibException("@Config field must be static: " + hit.source());
+            }
+            if (!field.trySetAccessible()) {
+                throw new AnnoLibException("Cannot access @Config field " + hit.source());
+            }
+
+            Object value;
+            try {
+                value = field.get(null);
+            } catch (IllegalAccessException e) {
+                throw new AnnoLibException("Cannot read @Config field " + hit.source(), e);
+            } catch (Throwable t) {
+                throw new AnnoLibException("Initializing @Config field " + hit.source() + " failed: " + t, t);
+            }
+            if (!(value instanceof ModConfigSpec spec)) {
+                throw new AnnoLibException("@Config field " + hit.source()
+                        + " must be a " + ModConfigSpec.class.getName() + ", got "
+                        + (value == null ? "null" : value.getClass().getName()));
+            }
+
+            ModContainer container = ModList.get().getModContainerById(hit.ownerModId())
+                    .orElseThrow(() -> new AnnoLibException("Cannot find mod container for @Config "
+                            + hit.source() + " (mod " + hit.ownerModId() + ")"));
+            String fileName = annotation.fileName().trim();
+            if (fileName.isEmpty()) {
+                container.registerConfig(annotation.type(), spec);
+            } else {
+                container.registerConfig(annotation.type(), spec, fileName);
+            }
+            LOGGER.debug("[AnnoLib] Registered {} config {} from {}",
+                    annotation.type(), fileName.isEmpty() ? "default" : fileName, hit.source());
         }
     }
 

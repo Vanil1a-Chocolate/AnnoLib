@@ -1,6 +1,7 @@
 package io.anno.annolib;
 
 import io.anno.annolib.api.Command;
+import io.anno.annolib.api.Config;
 import io.anno.annolib.api.CreativeTab;
 import io.anno.annolib.api.KeyMapping;
 import io.anno.annolib.api.Register;
@@ -14,7 +15,7 @@ import io.scannerlib.api.ScanAnnotations;
  * or depend on AnnoLib.
  */
 @ScanAnnotations({Register.class, CreativeTab.class, Packet.class, PacketHandler.class,
-        Command.class, KeyMapping.class})
+        Command.class, KeyMapping.class, Config.class})
 final class AnnoLibScanDeclarations {
     private AnnoLibScanDeclarations() {
     }

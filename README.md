@@ -29,6 +29,7 @@
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
 - **数据映射**：`@Fuel` / `@Compostable` 生成 NeoForge 燃料/堆肥数据映射；`@Flammable` 设置方块燃烧属性。
 - **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
+- **配置注册**：`@Config` 自动把 `ModConfigSpec` 注册到所属模组的配置容器。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -401,6 +402,27 @@ public final class TestKeyMappings {
 - 含 `KeyMapping` 的类应放在客户端专用代码中；AnnoLib 只在客户端加载这些字段，专用服务器不会碰它们。
 - 按键名称/分类的翻译键（`key.*`、`key.categories.*`）仍需模组自己提供；AnnoLib 目前不生成按键 lang。
 
+### `@Config`
+
+```java
+public final class TestConfig {
+    @Config(type = ModConfig.Type.COMMON)
+    public static final ModConfigSpec SPEC = buildSpec();
+
+    private static ModConfigSpec buildSpec() {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.define("ruby_enabled", true);
+        return builder.build();
+    }
+}
+```
+
+- 字段必须是 `static` 且类型为 `ModConfigSpec`。
+- 在模组构造阶段注册到该字段所属模组的 `ModContainer`，早于配置加载，不需要在主类里手写 `registerConfig`。
+- `type` 支持 `COMMON` / `CLIENT` / `SERVER`，默认 `COMMON`。
+- `fileName` 可指定配置文件名，默认使用 NeoForge 的 `<modid>-<type>.toml`。
+- 配置项通过 `SPEC` 里的 `ConfigValue` 读取；配置类本身不要做注册表访问。
+
 ### `@CreativeTab`
 
 ```java
@@ -604,7 +626,7 @@ AnnoLib.allTabs();
 - `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
 - 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
 - 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
-- 当前版本聚焦注册、datagen 和注解网络包，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型、配置文件。
+- 当前版本聚焦注册、datagen、注解网络包、命令/按键和配置，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型。
 - 刷怪蛋只自动注册物品、语言和模型；实体属性、生成规则和渲染器仍需模组自己注册。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
 - 合成配方目前支持 shaped / shapeless，分类固定为 `MISC`。
@@ -625,6 +647,7 @@ AnnoLib.allTabs();
 - 有序/无序合成配方生成
 - 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
 - 注解命令 `/ruby` 和客户端按键 `key.testmod.ruby`
+- COMMON 配置 `testmod-common.toml`（`ruby.enabled` / `ruby.damage_bonus`）
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
 - 楼梯 / 台阶 / 栅栏模型生成（`ruby_stairs` / `ruby_slab` / `ruby_fence`）
 - 自定义创造栏
@@ -642,13 +665,14 @@ AnnoLib.allTabs();
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认注册命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
+- 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
 - `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
-- ScannerLib 日志确认索引 7 种注解、18 个使用点，来自 3 个模组
+- ScannerLib 日志确认索引 8 种注解、19 个使用点，来自 3 个模组
 - `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
 - 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
 
