@@ -1,5 +1,8 @@
 {
   "block.testmod.ruby_block": "Block of Ruby",
+  "block.testmod.ruby_fence": "Ruby Fence",
+  "block.testmod.ruby_slab": "Ruby Slab",
+  "block.testmod.ruby_stairs": "Ruby Stairs",
   "entity.testmod.ruby_cow": "Ruby Cow",
   "item.testmod.ruby": "Ruby",
   "item.testmod.ruby_apple": "Ruby Apple",

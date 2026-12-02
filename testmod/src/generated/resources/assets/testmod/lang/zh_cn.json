@@ -1,5 +1,8 @@
 {
   "block.testmod.ruby_block": "红宝石块",
+  "block.testmod.ruby_fence": "红宝石栅栏",
+  "block.testmod.ruby_slab": "红宝石台阶",
+  "block.testmod.ruby_stairs": "红宝石楼梯",
   "entity.testmod.ruby_cow": "红宝石牛",
   "item.testmod.ruby": "红宝石",
   "item.testmod.ruby_apple": "红宝石苹果",

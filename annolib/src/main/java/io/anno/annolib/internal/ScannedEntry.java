@@ -1,6 +1,7 @@
 package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Model;
+import io.anno.annolib.api.ModelType;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.api.ShapedRecipe;
 import io.anno.annolib.api.ShapelessRecipe;
@@ -490,12 +491,13 @@ public final class ScannedEntry {
         }
     }
 
-    public record ModelData(boolean generate, boolean handheld, String texture) {
+    public record ModelData(boolean generate, boolean handheld, ModelType type, String texture) {
         public static ModelData from(Model annotation) {
             if (annotation == null) {
-                return new ModelData(true, false, "");
+                return new ModelData(true, false, ModelType.CUBE_ALL, "");
             }
-            return new ModelData(annotation.generate(), annotation.handheld(), annotation.texture().trim());
+            return new ModelData(annotation.generate(), annotation.handheld(), annotation.type(),
+                    annotation.texture().trim());
         }
     }
 }

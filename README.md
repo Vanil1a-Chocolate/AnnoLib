@@ -23,7 +23,7 @@
 - **自动推断注册表**：根据字段类型或类继承链判断是 `Item`、`Block`、`EntityType` 等；也支持自定义注册表。
 - **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
-- **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
+- **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、楼梯/台阶/栅栏模型、BlockItem 模型。
 - **刷怪蛋生成**：`@SpawnEgg` 为实体自动注册刷怪蛋物品，生成语言、物品模型和创造栏条目。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
@@ -251,12 +251,30 @@ public static final Item CUSTOM_RUBY = ...;
 @Register("special_block")
 @Model(generate = false) // 自己写 blockstate/模型
 public static final Block SPECIAL_BLOCK = ...;
+
+@Register("ruby_stairs")
+@Model(type = ModelType.STAIRS)
+public static final Block RUBY_STAIRS = new StairBlock(...);
+
+@Register("ruby_slab")
+@Model(type = ModelType.SLAB)
+public static final Block RUBY_SLAB = new SlabBlock(...);
+
+@Register("ruby_fence")
+@Model(type = ModelType.FENCE)
+public static final Block RUBY_FENCE = new FenceBlock(...);
 ```
 
 - 默认物品纹理：`<namespace>:item/<id>`
 - 默认方块纹理：`<namespace>:block/<id>`
 - 纹理不存在时 datagen 会**跳过**该模型并打印警告，不会让整个数据生成失败。
-- 方块默认生成 `cube_all` 模型。自定义形状的方块请使用 `generate = false` 并自行生成。
+- `type` 支持 `CUBE_ALL`（默认）、`STAIRS`、`SLAB`、`FENCE`：
+  - `CUBE_ALL`：`cube_all` 方块模型 + 简单 blockstate。
+  - `STAIRS`：自动生成直线/内角/外角模型和完整朝向 blockstate；方块必须是 `StairBlock`。
+  - `SLAB`：自动生成 bottom/top/double 模型和 blockstate；方块必须是 `SlabBlock`。
+  - `FENCE`：自动生成 post/side 模型、multipart blockstate 和物品栏模型；方块必须是 `FenceBlock`。
+- 楼梯/台阶/栅栏当前使用同一张纹理作为所有面；需要不同侧面/顶面时请使用 `generate = false` 自行生成。
+- 其他自定义形状的方块请使用 `generate = false` 并自行生成。
 
 ### `@SpawnEgg`
 
@@ -525,7 +543,7 @@ AnnoLib.allTabs();
 - 刷怪蛋只自动注册物品、语言和模型；实体属性、生成规则和渲染器仍需模组自己注册。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
 - 合成配方目前支持 shaped / shapeless，分类固定为 `MISC`。
-- 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
+- 自动生成的方块模型默认是 `cube_all`；`@Model(type = ...)` 另支持楼梯、台阶和栅栏。其他形状请关闭自动模型并自行生成。
 - 网络包目前只支持 PLAY 阶段的单向包；payload record 必须保持双端可加载。
 - 网络 handler 类采用懒加载，clientbound handler 不会在专用服务器上初始化。
 
@@ -541,6 +559,7 @@ AnnoLib.allTabs();
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
+- 楼梯 / 台阶 / 栅栏模型生成（`ruby_stairs` / `ruby_slab` / `ruby_fence`）
 - 自定义创造栏
 - `runData` 数据生成
 - ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
@@ -551,7 +570,7 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate、刷怪蛋模型、item/block tag 和 shaped/shapeless 配方
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag 和 shaped/shapeless 配方
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）

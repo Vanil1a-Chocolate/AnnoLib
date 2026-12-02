@@ -22,6 +22,9 @@ public @interface Model {
     /** For items: use the {@code item/handheld} parent instead of {@code item/generated}. */
     boolean handheld() default false;
 
+    /** Block model shape. Items ignore this value. */
+    ModelType type() default ModelType.CUBE_ALL;
+
     /**
      * Custom texture path, without the {@code textures/} prefix and without
      * the {@code .png} extension. A value without a namespace uses the entry's namespace.

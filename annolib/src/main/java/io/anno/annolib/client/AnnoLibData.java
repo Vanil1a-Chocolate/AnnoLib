@@ -3,6 +3,7 @@ package io.anno.annolib.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.anno.annolib.AnnoLib;
+import io.anno.annolib.api.ModelType;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ScannedEntry;
@@ -30,6 +31,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.neoforged.neoforge.client.model.generators.BlockStateProvider;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.client.model.generators.ModelFile;
@@ -537,10 +541,49 @@ public final class AnnoLibData {
                 }
 
                 ResourceLocation blockModelPath = modelPath(id, "block");
-                ModelFile model = models().cubeAll(blockModelPath.toString(), texture);
-                simpleBlock(block, model);
+                ModelType type = entry.model().type();
+                switch (type) {
+                    case CUBE_ALL -> {
+                        ModelFile model = models().cubeAll(blockModelPath.toString(), texture);
+                        simpleBlock(block, model);
+                    }
+                    case STAIRS -> {
+                        if (!(block instanceof StairBlock stairs)) {
+                            throw new AnnoLibException("@Model(type = STAIRS) requires a StairBlock: "
+                                    + entry + " is " + block.getClass().getName());
+                        }
+                        stairsBlock(stairs, texture);
+                    }
+                    case SLAB -> {
+                        if (!(block instanceof SlabBlock slab)) {
+                            throw new AnnoLibException("@Model(type = SLAB) requires a SlabBlock: "
+                                    + entry + " is " + block.getClass().getName());
+                        }
+                        String name = id.getPath();
+                        ModelFile bottom = models().slab(name, texture, texture, texture);
+                        ModelFile top = models().slabTop(name + "_top", texture, texture, texture);
+                        ModelFile doubleSlab = models().cubeAll(name + "_double", texture);
+                        slabBlock(slab, bottom, top, doubleSlab);
+                    }
+                    case FENCE -> {
+                        if (!(block instanceof FenceBlock fence)) {
+                            throw new AnnoLibException("@Model(type = FENCE) requires a FenceBlock: "
+                                    + entry + " is " + block.getClass().getName());
+                        }
+                        fenceBlock(fence, texture);
+                        models().fenceInventory(id.getPath() + "_inventory", texture);
+                    }
+                }
+
                 if (entry.blockItem() && entry.blockItemValue() != null) {
-                    itemModels().withExistingParent(modelPath(id, "item").toString(), blockModelPath);
+                    ResourceLocation itemModelPath = modelPath(id, "item");
+                    if (type == ModelType.FENCE) {
+                        ResourceLocation inventoryModel = ResourceLocation.fromNamespaceAndPath(
+                                id.getNamespace(), "block/" + id.getPath() + "_inventory");
+                        itemModels().withExistingParent(itemModelPath.toString(), inventoryModel);
+                    } else {
+                        itemModels().withExistingParent(itemModelPath.toString(), blockModelPath);
+                    }
                 }
             }
         }
