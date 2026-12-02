@@ -44,6 +44,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
@@ -292,6 +293,14 @@ public final class AnnoLibData {
             put(byLocale, "en_us", key, entry.translation().en());
             put(byLocale, "zh_cn", key, entry.translation().zhCn());
             entry.translation().others().forEach((locale, text) -> put(byLocale, locale, key, text));
+
+            if (entry.spawnEggItem() != null) {
+                String eggKey = entry.spawnEggItem().getDescriptionId();
+                put(byLocale, "en_us", eggKey, entry.translation().en() + " Spawn Egg");
+                if (!entry.translation().zhCn().isEmpty()) {
+                    put(byLocale, "zh_cn", eggKey, entry.translation().zhCn() + "刷怪蛋");
+                }
+            }
         }
         for (ScannedTab tab : tabs) {
             String key = tab.translationKey();
@@ -328,6 +337,14 @@ public final class AnnoLibData {
         }
         if (!blocks.isEmpty()) {
             event.addProvider(new AnnoBlockStateProvider(output, modId, existing, blocks));
+        }
+
+        List<Item> spawnEggs = entries.stream()
+                .map(ScannedEntry::spawnEggItem)
+                .filter(Objects::nonNull)
+                .toList();
+        if (!spawnEggs.isEmpty()) {
+            event.addProvider(new AnnoSpawnEggModelProvider(output, modId, existing, spawnEggs));
         }
     }
 
@@ -411,6 +428,34 @@ public final class AnnoLibData {
         @Override
         public String getName() {
             return name;
+        }
+    }
+
+    private static final class AnnoSpawnEggModelProvider extends ItemModelProvider {
+        private final String modId;
+        private final List<Item> items;
+
+        private AnnoSpawnEggModelProvider(PackOutput output, String modid, ExistingFileHelper existing,
+                                          List<Item> items) {
+            super(output, modid, existing);
+            this.modId = modid;
+            this.items = items;
+        }
+
+        @Override
+        public String getName() {
+            return "AnnoLib Spawn Egg Models: " + modId;
+        }
+
+        @Override
+        protected void registerModels() {
+            for (Item item : items) {
+                ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+                if (id == null) {
+                    continue;
+                }
+                withExistingParent(id.toString(), mcLoc("item/template_spawn_egg"));
+            }
         }
     }
 

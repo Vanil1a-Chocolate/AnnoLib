@@ -1,7 +1,9 @@
 {
   "block.testmod.ruby_block": "Block of Ruby",
+  "entity.testmod.ruby_cow": "Ruby Cow",
   "item.testmod.ruby": "Ruby",
   "item.testmod.ruby_apple": "Ruby Apple",
+  "item.testmod.ruby_cow_spawn_egg": "Ruby Cow Spawn Egg",
   "item.testmod.ruby_sword": "Ruby Sword (class)",
   "item.testmod.ruby_sword_field": "Ruby Sword (field)",
   "itemGroup.testmod.main": "Test Mod"

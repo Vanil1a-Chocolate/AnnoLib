@@ -13,6 +13,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -23,6 +25,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLConstructModEvent;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.slf4j.Logger;
@@ -123,6 +126,7 @@ public class AnnoLib {
 
         if (key.location().equals(Registries.ITEM.location())) {
             registerBlockItems(event);
+            registerSpawnEggs(event);
         }
 
         if (key.location().equals(Registries.CREATIVE_MODE_TAB.location())) {
@@ -242,6 +246,41 @@ public class AnnoLib {
         }
     }
 
+    private static void registerSpawnEggs(RegisterEvent event) {
+        Registry<Item> itemRegistry = event.getRegistry(Registries.ITEM);
+        if (itemRegistry == null) {
+            return;
+        }
+
+        for (ScannedEntry entry : ENTRIES) {
+            ScannedEntry.SpawnEggData data = entry.spawnEgg();
+            if (data == null || entry.spawnEggItem() != null) {
+                continue;
+            }
+            if (entry.registryType() == null
+                    || !entry.registryType().registryKey().location().equals(Registries.ENTITY_TYPE.location())) {
+                throw new AnnoLibException("@SpawnEgg requires an EntityType entry: " + entry);
+            }
+            Object value = entry.value();
+            if (!(value instanceof EntityType<?> entityType)) {
+                throw new AnnoLibException("Entity type " + entry
+                        + " was not registered before the item registry event");
+            }
+            if (itemRegistry.containsKey(data.id())) {
+                throw new AnnoLibException("Cannot auto-register spawn egg " + data.id() + " for " + entry
+                        + ": an item with that id already exists. Rename the spawn egg with @SpawnEgg(\"...\").");
+            }
+
+            @SuppressWarnings("unchecked")
+            EntityType<? extends Mob> mobType = (EntityType<? extends Mob>) entityType;
+            Item egg = new DeferredSpawnEggItem(() -> mobType, data.background(), data.highlight(),
+                    new Item.Properties());
+            registerRaw(event, Registries.ITEM, data.id(), egg);
+            entry.setSpawnEggItem(egg);
+            LOGGER.debug("[AnnoLib] Registered spawn egg {} for {}", data.id(), entry);
+        }
+    }
+
     private static void registerTabs(RegisterEvent event) {
         Registry<CreativeModeTab> tabRegistry = event.getRegistry(Registries.CREATIVE_MODE_TAB);
         if (tabRegistry == null) {
@@ -314,6 +353,9 @@ public class AnnoLib {
     }
 
     private static ItemStack tabStack(ScannedEntry entry) {
+        if (entry.spawnEggItem() != null) {
+            return entry.spawnEggItem().getDefaultInstance();
+        }
         if (entry.value() instanceof Item item) {
             return item.getDefaultInstance();
         }
@@ -393,6 +435,17 @@ public class AnnoLib {
         }
 
         for (ScannedEntry entry : ENTRIES) {
+            if (entry.spawnEgg() != null) {
+                ResourceLocation spawnEggTab = entry.spawnEgg().tabId(entry.namespace());
+                if (spawnEggTab == null) {
+                    spawnEggTab = entry.tabId();
+                }
+                if (spawnEggTab != null) {
+                    TAB_CONTENTS.computeIfAbsent(spawnEggTab, key -> new ArrayList<>()).add(entry);
+                }
+                continue;
+            }
+
             ResourceLocation tabId = entry.tabId();
             if (tabId == null) {
                 continue;

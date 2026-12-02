@@ -4,6 +4,7 @@ import io.anno.annolib.api.Model;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.api.ShapedRecipe;
 import io.anno.annolib.api.ShapelessRecipe;
+import io.anno.annolib.api.SpawnEgg;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.api.Translation;
@@ -36,16 +37,18 @@ public final class ScannedEntry {
     private final TranslationData translation;
     private final List<TagData> tags;
     private final List<RecipeData> recipes;
+    private final SpawnEggData spawnEgg;
 
     private RegistryType registryType;
     private Object value;
     private Item blockItemValue;
+    private Item spawnEggItem;
 
     public ScannedEntry(String ownerModId, boolean field, Class<?> annotatedClass, String className,
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
                         ModelData model, TranslationData translation, List<TagData> tags,
-                        List<RecipeData> recipes) {
+                        List<RecipeData> recipes, SpawnEggData spawnEgg) {
         this.ownerModId = ownerModId;
         this.field = field;
         this.annotatedClass = annotatedClass;
@@ -62,6 +65,7 @@ public final class ScannedEntry {
         this.translation = translation;
         this.tags = List.copyOf(tags);
         this.recipes = List.copyOf(recipes);
+        this.spawnEgg = spawnEgg;
     }
 
     public String ownerModId() {
@@ -126,6 +130,18 @@ public final class ScannedEntry {
 
     public List<RecipeData> recipes() {
         return recipes;
+    }
+
+    public SpawnEggData spawnEgg() {
+        return spawnEgg;
+    }
+
+    public Item spawnEggItem() {
+        return spawnEggItem;
+    }
+
+    public void setSpawnEggItem(Item spawnEggItem) {
+        this.spawnEggItem = spawnEggItem;
     }
 
     public RegistryType registryType() {
@@ -404,6 +420,39 @@ public final class ScannedEntry {
     ) implements RecipeData {
         public ShapelessRecipeData {
             ingredients = List.copyOf(ingredients);
+        }
+    }
+
+    public record SpawnEggData(ResourceLocation id, int background, int highlight, String tab) {
+        public static SpawnEggData from(SpawnEgg annotation, String namespace, String entityPath, String source) {
+            if (annotation == null) {
+                return null;
+            }
+            String raw = annotation.value().trim();
+            try {
+                ResourceLocation id = raw.isEmpty()
+                        ? ResourceLocation.fromNamespaceAndPath(namespace, entityPath + "_spawn_egg")
+                        : (raw.contains(":")
+                        ? ResourceLocation.parse(raw)
+                        : ResourceLocation.fromNamespaceAndPath(namespace, raw));
+                return new SpawnEggData(id, annotation.background(), annotation.highlight(),
+                        annotation.tab().trim());
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid spawn egg id \"" + raw + "\" on " + source, e);
+            }
+        }
+
+        public ResourceLocation tabId(String fallbackNamespace) {
+            if (tab.isBlank()) {
+                return null;
+            }
+            try {
+                return tab.contains(":")
+                        ? ResourceLocation.parse(tab)
+                        : ResourceLocation.fromNamespaceAndPath(fallbackNamespace, tab);
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid spawn egg tab \"" + tab + "\"", e);
+            }
         }
     }
 

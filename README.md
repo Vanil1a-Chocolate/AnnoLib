@@ -24,6 +24,7 @@
 - **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、BlockItem 模型。
+- **刷怪蛋生成**：`@SpawnEgg` 为实体自动注册刷怪蛋物品，生成语言、物品模型和创造栏条目。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
@@ -257,6 +258,25 @@ public static final Block SPECIAL_BLOCK = ...;
 - 纹理不存在时 datagen 会**跳过**该模型并打印警告，不会让整个数据生成失败。
 - 方块默认生成 `cube_all` 模型。自定义形状的方块请使用 `generate = false` 并自行生成。
 
+### `@SpawnEgg`
+
+```java
+@Register("ruby_cow")
+@Translation(en = "Ruby Cow", zhCn = "红宝石牛")
+@SpawnEgg(background = 0x8B0000, highlight = 0xFF5555, tab = "testmod:main")
+public static final EntityType<Cow> RUBY_COW = EntityType.Builder
+        .of(Cow::new, MobCategory.CREATURE)
+        .sized(0.9F, 1.4F)
+        .build("ruby_cow");
+```
+
+- 只能写在 `EntityType` 条目上；会自动注册同命名空间的刷怪蛋物品，默认 id 为 `<实体 id>_spawn_egg`。
+- `value` 可覆盖刷怪蛋 id；`background` / `highlight` 是 `0xRRGGBB` 颜色。
+- `tab` 可为刷怪蛋指定创造栏；省略时回退到 `@Register(tab = "...")`。刷怪蛋加入创造栏时不会把实体本身加进去。
+- 自动生成刷怪蛋语言键（`<实体名> Spawn Egg` / `<实体名>刷怪蛋`）和父模型为 `minecraft:item/template_spawn_egg` 的物品模型。
+- 刷怪蛋使用 NeoForge 的 `DeferredSpawnEggItem`，实体在物品注册表之前完成注册，因此不需要手写延迟供应商。
+- 实体属性、生成规则、渲染器等仍需模组自己注册；刷怪蛋只负责物品和颜色。例如测试模组在 `EntityAttributeCreationEvent` 中注册了 `Cow` 属性。
+
 ### `@Tag`
 
 ```java
@@ -413,6 +433,7 @@ gradlew.bat :testmod:runData
 src/generated/resources/assets/<modid>/lang/en_us.json
 src/generated/resources/assets/<modid>/lang/zh_cn.json
 src/generated/resources/assets/<modid>/models/item/<id>.json
+src/generated/resources/assets/<modid>/models/item/<entity_id>_spawn_egg.json
 src/generated/resources/assets/<modid>/models/block/<block_id>.json
 src/generated/resources/assets/<modid>/blockstates/<block_id>.json
 ```
@@ -500,7 +521,8 @@ AnnoLib.allTabs();
 - `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
 - 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
 - 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
-- 当前版本聚焦注册、datagen 和注解网络包，不包含：熔炉/切石机等特殊配方、实体属性、刷怪蛋、客户端渲染类型、配置文件。
+- 当前版本聚焦注册、datagen 和注解网络包，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型、配置文件。
+- 刷怪蛋只自动注册物品、语言和模型；实体属性、生成规则和渲染器仍需模组自己注册。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
 - 合成配方目前支持 shaped / shapeless，分类固定为 `MISC`。
 - 自动生成的方块模型是 `cube_all`。楼梯、台阶、栅栏等自定义形状请关闭自动模型并自行生成。
@@ -518,6 +540,7 @@ AnnoLib.allTabs();
 - 物品/方块/BlockItem 模型生成
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
+- 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
 - 自定义创造栏
 - `runData` 数据生成
 - ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
@@ -528,10 +551,11 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate、item/block tag 和 shaped/shapeless 配方
-- `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 5 个条目加入 `testmod:main` 创造栏
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate、刷怪蛋模型、item/block tag 和 shaped/shapeless 配方
+- `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
+- `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
 - ScannerLib 日志确认索引 5 种注解、12 个使用点，来自 3 个模组
