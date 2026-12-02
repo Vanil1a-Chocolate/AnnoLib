@@ -28,6 +28,7 @@
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
 - **数据映射**：`@Fuel` / `@Compostable` 生成 NeoForge 燃料/堆肥数据映射；`@Flammable` 设置方块燃烧属性。
+- **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -294,7 +295,7 @@ public static final EntityType<Cow> RUBY_COW = EntityType.Builder
 - `tab` 可为刷怪蛋指定创造栏；省略时回退到 `@Register(tab = "...")`。刷怪蛋加入创造栏时不会把实体本身加进去。
 - 自动生成刷怪蛋语言键（`<实体名> Spawn Egg` / `<实体名>刷怪蛋`）和父模型为 `minecraft:item/template_spawn_egg` 的物品模型。
 - 刷怪蛋使用 NeoForge 的 `DeferredSpawnEggItem`，实体在物品注册表之前完成注册，因此不需要手写延迟供应商。
-- 实体属性、生成规则、渲染器等仍需模组自己注册；刷怪蛋只负责物品和颜色。例如测试模组在 `EntityAttributeCreationEvent` 中注册了 `Cow` 属性。
+- 实体属性、生成规则、渲染器等仍需模组自己注册；刷怪蛋只负责物品和颜色。例如测试模组注册了 `Cow` 属性，并在客户端注册了 `CowRenderer`。
 
 ### `@Tag`
 
@@ -360,6 +361,45 @@ public static final Block RUBY_FENCE = ...;
 - `@Flammable(encouragement = ..., flammability = ...)`：NeoForge 1.21.1 没有燃烧数据映射，AnnoLib 会在 common setup 阶段调用 `FireBlock#setFlammable`；`encouragement` 控制火势蔓延速度，`flammability` 控制方块被烧毁的概率，常用值都是 `5` / `20`。
 - `@Fuel` / `@Compostable` 可以写在 `Item` 或 `Block` 条目上；方块会自动使用生成的 BlockItem。`@Flammable` 可以写在 `Block` 或 `BlockItem` 条目上。
 - 方块条目设置 `blockItem = false` 时，`@Fuel` / `@Compostable` 会跳过并打印警告。
+
+### `@Command`
+
+```java
+@Command(value = "ruby", permission = 0)
+public final class RubyCommand implements AnnoCommand {
+    @Override
+    public void build(LiteralArgumentBuilder<CommandSourceStack> root, CommandBuildContext context) {
+        root.executes(ctx -> {
+            ctx.getSource().sendSuccess(() -> Component.literal("Ruby command works!"), false);
+            return 1;
+        });
+    }
+}
+```
+
+- 类必须实现 `AnnoCommand` 并提供无参构造；AnnoLib 负责创建根命令和调用 `build`。
+- `value` 是不带 `/` 的根命令名；`permission` 为所需权限等级，`-1` 表示不限制（默认）。
+- 在服务端启动的 `RegisterCommandsEvent` 中注册，单人/专用服务器都生效。
+- 命令类和 `AnnoCommand` 是双端类，不要在里面直接引用客户端专用类。
+
+### `@KeyMapping`
+
+```java
+public final class TestKeyMappings {
+    @KeyMapping
+    public static final KeyMapping RUBY_KEY = new KeyMapping(
+            "key.testmod.ruby",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_R,
+            "key.categories.testmod");
+}
+```
+
+- 字段必须是 `static` 且类型为 `net.minecraft.client.KeyMapping`。
+- 客户端启动时在 `RegisterKeyMappingsEvent` 中自动注册；同一个 mapping 不会被重复添加。
+- 含 `KeyMapping` 的类应放在客户端专用代码中；AnnoLib 只在客户端加载这些字段，专用服务器不会碰它们。
+- 按键名称/分类的翻译键（`key.*`、`key.categories.*`）仍需模组自己提供；AnnoLib 目前不生成按键 lang。
 
 ### `@CreativeTab`
 
@@ -584,6 +624,7 @@ AnnoLib.allTabs();
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
 - 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
+- 注解命令 `/ruby` 和客户端按键 `key.testmod.ruby`
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
 - 楼梯 / 台阶 / 栅栏模型生成（`ruby_stairs` / `ruby_slab` / `ruby_fence`）
 - 自定义创造栏
@@ -599,13 +640,15 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
+- 服务端日志确认注册命令 `/ruby`
+- 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
 - `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
-- ScannerLib 日志确认索引 5 种注解、12 个使用点，来自 3 个模组
+- ScannerLib 日志确认索引 7 种注解、18 个使用点，来自 3 个模组
 - `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
 - 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
 
