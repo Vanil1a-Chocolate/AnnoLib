@@ -666,7 +666,7 @@ AnnoLib.allTabs();
 - 服务端日志确认注册命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`
-- `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 6 个条目加入 `testmod:main` 创造栏
+- `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 9 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
 - `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
