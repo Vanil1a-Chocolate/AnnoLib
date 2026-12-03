@@ -72,7 +72,7 @@
 | `EntryFactory` | `@Register(factory = ...)` 使用的工厂接口 |
 | `EntryFactoryContext` | 工厂上下文：mod、id、注册表、声明类型 |
 | `ItemComponentsHandler` | `@ItemComponents` 类的组件修改回调接口 |
-| `AnnoPackets` | 运行时网络包发送辅助 |
+| `AnnoPackets` | 运行时网络包发送辅助（在 `annolib` 实现 jar 中，不在 `annolib-api`） |
 
 > 大多数 datagen 注解（`@Translation`、`@Model`、`@Tag`、`@ShapedRecipe` / `@ShapelessRecipe` 等）需要和 `@Register` 写在同一个字段或类上。
 
@@ -121,6 +121,8 @@ mods/
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
 
 `annolib-api` 是给其他库/模组编译 API 时使用的普通 jar，不是独立 mod，不要放进 `mods/`；`annolib` mod jar 已经内含 API class。
+
+> 当前 `annolib-api` 仍然引用 NeoForge/Minecraft 类型；Fabric 适配留到后续版本。
 
 版本变更见 [`CHANGELOG.md`](CHANGELOG.md)。
 

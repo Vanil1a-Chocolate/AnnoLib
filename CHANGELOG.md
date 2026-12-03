@@ -47,7 +47,7 @@
 ### 安装要求
 
 - Minecraft 1.21.1
-- NeoForge 21.1.222（兼容 21.1.x）
+- NeoForge 21.1.222+
 - Java 21
 - 运行时同时安装：
   - `annolib-1.2.0.jar`
@@ -60,3 +60,4 @@
 - 合成配方只支持 shaped/shapeless，分类固定为 `MISC`
 - 网络包只支持 PLAY 阶段单向包
 - 当前版本不包含全局 Mixin 拦截
+- `annolib-api` 仍引用 NeoForge/Minecraft 类型，Fabric 适配尚未实现
