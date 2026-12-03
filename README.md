@@ -42,7 +42,7 @@
 | `@Translation` | 字段 / 类 | 生成 `en_us`、`zh_cn` 及其他 locale 的语言键 |
 | `@Model` | 字段 / 类 | 生成物品模型、方块模型和 blockstate；`type` 支持 `CUBE_ALL` / `STAIRS` / `SLAB` / `FENCE` |
 | `@SpawnEgg` | `EntityType` 字段 / 类 | 自动注册刷怪蛋物品，生成颜色、模型、语言和创造栏条目 |
-| `@Tag` | 字段 / 类 | 生成 ITEM / BLOCK tag，支持 `c:` 公共 tag |
+| `@Tag` | 字段 / 类 | 生成 ITEM / BLOCK tag，支持 `c:` 公共 tag 和 `targets` 给已有条目加 tag |
 | `@ShapedRecipe` | 字段 / 类 | 生成有序合成配方和进度 |
 | `@ShapelessRecipe` | 字段 / 类 | 生成无序合成配方和进度 |
 | `@Fuel` | Item / Block 字段 / 类 | 生成 NeoForge 熔炉燃料数据映射 |
@@ -358,6 +358,19 @@ public static final Block RUBY_BLOCK = ...;
 - 不带命名空间的 tag 使用条目自己的 namespace；`c:` 用于公共 tag。
 - 方块条目的 `ITEM` tag 自动使用自动生成的 BlockItem；`blockItem = false` 时会跳过并打印警告。
 - `runData` 输出到 `data/<namespace>/tags/item/...` 或 `data/<namespace>/tags/block/...`。
+
+也可以给已有条目加 tag：
+
+```java
+@Tag(value = "c:gems", targets = {"minecraft:diamond", "minecraft:emerald"})
+public final class GemTags {
+}
+```
+
+- `targets` 写物品/方块 id，不带命名空间时使用注解所属模组的 namespace。
+- `targets` 为空时保持原来的行为：给被 `@Register` 注解的条目加 tag。
+- 目标未注册时会在 datagen 阶段打印警告并跳过，不会导致整个生成失败。
+- `type` 为 `ITEM` 时目标是物品 id；为 `BLOCK` 时目标是方块 id。
 
 ### `@ShapedRecipe` / `@ShapelessRecipe`
 
@@ -733,6 +746,7 @@ AnnoLib.allTabs();
 - 有序/无序合成配方生成
 - 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
 - `@ItemAttributes` 给原版钻石剑加攻击力，`@ItemComponents` 修改原版苹果堆叠数
+- `@Tag(targets = ...)` 把原版钻石/绿宝石加入 `c:gems`
 - 注解命令 `/ruby` 和客户端按键 `key.testmod.ruby`
 - COMMON 配置 `testmod-common.toml`（`ruby.enabled` / `ruby.damage_bonus`）
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
@@ -751,6 +765,7 @@ AnnoLib.allTabs();
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
 - 服务端日志确认 `@ItemAttributes` 给 `minecraft:diamond_sword` 添加了 `+2` 攻击力修饰符
+- `runData` 生成 `data/c/tags/item/gems.json`，包含 `minecraft:diamond` 和 `minecraft:emerald`
 - 服务端日志确认注册命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`

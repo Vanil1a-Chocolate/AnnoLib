@@ -4,10 +4,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.anno.annolib.AnnoLib;
 import io.anno.annolib.api.ModelType;
+import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedTab;
+import io.scannerlib.api.AnnotationHit;
+import io.scannerlib.api.AnnotationScan;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -31,6 +34,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -46,9 +50,11 @@ import net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel;
 import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
 
 import java.io.Reader;
+import java.lang.annotation.ElementType;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,14 +129,19 @@ public final class AnnoLibData {
         List<ScannedEntry> itemEntries = entries.stream()
                 .filter(entry -> entry.tags().stream().anyMatch(tag -> tag.type() == TagType.ITEM))
                 .toList();
+        List<StandaloneTagData> standalone = collectStandaloneTags(modId);
 
-        if (blockEntries.isEmpty() && itemEntries.isEmpty()) {
+        boolean hasBlockTags = !blockEntries.isEmpty()
+                || standalone.stream().anyMatch(tag -> tag.type() == TagType.BLOCK);
+        boolean hasItemTags = !itemEntries.isEmpty()
+                || standalone.stream().anyMatch(tag -> tag.type() == TagType.ITEM);
+        if (!hasBlockTags && !hasItemTags) {
             return;
         }
 
         CompletableFuture<HolderLookup.Provider> lookup = event.getLookupProvider();
 
-        if (!blockEntries.isEmpty()) {
+        if (hasBlockTags) {
             event.addProvider(new BlockTagsProvider(output, lookup, modId, existing) {
                 @Override
                 public String getName() {
@@ -150,11 +161,28 @@ public final class AnnoLibData {
                             }
                         }
                     }
+
+                    for (StandaloneTagData tagData : standalone) {
+                        if (tagData.type() != TagType.BLOCK) {
+                            continue;
+                        }
+                        for (ResourceLocation target : tagData.targets()) {
+                            Block block = BuiltInRegistries.BLOCK.get(target);
+                            if (block == null || block == Blocks.AIR) {
+                                AnnoLib.LOGGER.warn("[AnnoLib] Skipping block tag target {}: block is not registered",
+                                        target);
+                                continue;
+                            }
+                            for (ResourceLocation tagId : tagData.tags()) {
+                                tag(BlockTags.create(tagId)).add(block);
+                            }
+                        }
+                    }
                 }
             });
         }
 
-        if (!itemEntries.isEmpty()) {
+        if (hasItemTags) {
             event.addProvider(new ItemTagsProvider(output, lookup,
                     CompletableFuture.completedFuture(TagsProvider.TagLookup.<Block>empty()),
                     modId, existing) {
@@ -176,8 +204,87 @@ public final class AnnoLibData {
                             }
                         }
                     }
+
+                    for (StandaloneTagData tagData : standalone) {
+                        if (tagData.type() != TagType.ITEM) {
+                            continue;
+                        }
+                        for (ResourceLocation target : tagData.targets()) {
+                            Item item = BuiltInRegistries.ITEM.get(target);
+                            if (item == null || item == Items.AIR) {
+                                AnnoLib.LOGGER.warn("[AnnoLib] Skipping item tag target {}: item is not registered",
+                                        target);
+                                continue;
+                            }
+                            for (ResourceLocation tagId : tagData.tags()) {
+                                tag(ItemTags.create(tagId)).add(item);
+                            }
+                        }
+                    }
                 }
             });
+        }
+    }
+
+    private static List<StandaloneTagData> collectStandaloneTags(String modId) {
+        List<StandaloneTagData> result = new ArrayList<>();
+        for (ElementType targetType : List.of(ElementType.TYPE, ElementType.FIELD)) {
+            for (AnnotationHit hit : AnnotationScan.index().find(Tag.class, targetType)) {
+                if (!modId.equals(hit.ownerModId())) {
+                    continue;
+                }
+                Tag annotation = hit.readAnnotation(Tag.class);
+                if (annotation == null || annotation.targets().length == 0) {
+                    continue;
+                }
+
+                List<ResourceLocation> tags = new ArrayList<>();
+                for (String raw : annotation.value()) {
+                    if (raw == null || raw.isBlank()) {
+                        continue;
+                    }
+                    tags.add(resolveTagId(modId, raw));
+                }
+                if (tags.isEmpty()) {
+                    throw new AnnoLibException("@Tag has no tag ids on " + hit.source());
+                }
+
+                List<ResourceLocation> targets = new ArrayList<>();
+                for (String raw : annotation.targets()) {
+                    if (raw == null || raw.isBlank()) {
+                        continue;
+                    }
+                    targets.add(resolveTargetId(modId, raw, hit.source()));
+                }
+                if (targets.isEmpty()) {
+                    continue;
+                }
+
+                for (TagType type : annotation.type()) {
+                    result.add(new StandaloneTagData(type, List.copyOf(tags), List.copyOf(targets),
+                            hit.source()));
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private record StandaloneTagData(
+            TagType type,
+            List<ResourceLocation> tags,
+            List<ResourceLocation> targets,
+            String source
+    ) {
+    }
+
+    private static ResourceLocation resolveTargetId(String namespace, String raw, String source) {
+        String value = raw.trim();
+        try {
+            return value.contains(":")
+                    ? ResourceLocation.parse(value)
+                    : ResourceLocation.fromNamespaceAndPath(namespace, value);
+        } catch (Exception e) {
+            throw new AnnoLibException("Invalid @Tag target \"" + raw + "\" on " + source, e);
         }
     }
 
@@ -308,13 +415,17 @@ public final class AnnoLibData {
     }
 
     private static ResourceLocation resolveTagId(ScannedEntry entry, String raw) {
+        return resolveTagId(entry.namespace(), raw);
+    }
+
+    private static ResourceLocation resolveTagId(String namespace, String raw) {
         String value = raw.trim();
         try {
             return value.contains(":")
                     ? ResourceLocation.parse(value)
-                    : ResourceLocation.fromNamespaceAndPath(entry.namespace(), value);
+                    : ResourceLocation.fromNamespaceAndPath(namespace, value);
         } catch (Exception e) {
-            throw new AnnoLibException("Invalid tag id \"" + raw + "\" on " + entry.source(), e);
+            throw new AnnoLibException("Invalid tag id \"" + raw + "\"", e);
         }
     }
 
