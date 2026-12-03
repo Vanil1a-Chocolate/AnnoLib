@@ -35,6 +35,53 @@
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
 
+## 注解总览
+
+### AnnoLib 注解
+
+| 注解 | 目标 | 作用 |
+| --- | --- | --- |
+| `@Register` | 字段 / 类 | 注册条目；自动推断注册表；自动 BlockItem；`factory` 安全包装；`tab` 加入创造栏 |
+| `@Translation` | 字段 / 类 | 生成 `en_us`、`zh_cn` 及其他 locale 的语言键 |
+| `@Model` | 字段 / 类 | 生成物品模型、方块模型和 blockstate；`type` 支持 `CUBE_ALL` / `STAIRS` / `SLAB` / `FENCE` |
+| `@SpawnEgg` | `EntityType` 字段 / 类 | 自动注册刷怪蛋物品，生成颜色、模型、语言和创造栏条目 |
+| `@Tag` | 字段 / 类 | 生成 ITEM / BLOCK tag，支持 `c:` 公共 tag |
+| `@ShapedRecipe` | 字段 / 类 | 生成有序合成配方和进度 |
+| `@ShapelessRecipe` | 字段 / 类 | 生成无序合成配方和进度 |
+| `@Fuel` | Item / Block 字段 / 类 | 生成 NeoForge 熔炉燃料数据映射 |
+| `@Compostable` | Item / Block 字段 / 类 | 生成 NeoForge 堆肥数据映射 |
+| `@Flammable` | Block / BlockItem 字段 / 类 | 在 common setup 阶段设置方块的燃烧属性 |
+| `@CreativeTab` | 类 | 定义自定义创造栏 |
+| `@Command` | 类 | 注册 Brigadier 根命令；类必须实现 `AnnoCommand` |
+| `@KeyMapping` | 字段 | 注册客户端 `KeyMapping` |
+| `@Config` | 字段 | 把 `ModConfigSpec` 注册到所属模组的配置容器 |
+| `@Packet` | record 类 | 声明注解网络包 |
+| `@PacketHandler` | 类 | 声明网络包处理类 |
+| `@Intercept` | 类 | 拦截 AnnoLib 管理的条目，支持按 mod / id / registry 过滤，提供注册前/后钩子 |
+
+### ScannerLib 注解
+
+| 注解 | 目标 | 作用 |
+| --- | --- | --- |
+| `@ScanAnnotations` | 类 | 向 ScannerLib 声明需要全局索引的注解类型 |
+
+### 辅助类型
+
+| 类型 | 作用 |
+| --- | --- |
+| `ModelType` | `CUBE_ALL` / `STAIRS` / `SLAB` / `FENCE` |
+| `TagType` | `ITEM` / `BLOCK` |
+| `PacketDirection` | `PLAY_TO_SERVER` / `PLAY_TO_CLIENT` |
+| `RegistryType` | 自定义注册表映射和类型推断 |
+| `AnnoCommand` | `@Command` 类的构建接口 |
+| `EntryInterceptor` | `@Intercept` 类的注册前/后回调接口 |
+| `EntryContext` | 拦截器上下文：mod、id、注册表、声明类型、当前值 |
+| `EntryFactory` | `@Register(factory = ...)` 使用的工厂接口 |
+| `EntryFactoryContext` | 工厂上下文：mod、id、注册表、声明类型 |
+| `AnnoPackets` | 运行时网络包发送辅助 |
+
+> 大多数 datagen 注解（`@Translation`、`@Model`、`@Tag`、`@ShapedRecipe` / `@ShapelessRecipe` 等）需要和 `@Register` 写在同一个字段或类上。
+
 ## 项目结构
 
 ```
