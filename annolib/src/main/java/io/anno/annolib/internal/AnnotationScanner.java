@@ -2,6 +2,7 @@ package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Compostable;
 import io.anno.annolib.api.CreativeTab;
+import io.anno.annolib.api.EntryFactory;
 import io.anno.annolib.api.Flammable;
 import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
@@ -148,6 +149,8 @@ public final class AnnotationScanner {
         }
 
         Class<?> explicitType = register.type() == Object.class ? null : register.type();
+        Class<? extends EntryFactory> factoryClass = register.factory() == EntryFactory.class
+                ? null : register.factory();
         ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
         ScannedEntry.ModelData modelData = ScannedEntry.ModelData.from(model);
         List<ScannedEntry.TagData> tagData = ScannedEntry.TagData.from(tag, hit.source());
@@ -163,7 +166,7 @@ public final class AnnotationScanner {
 
         return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
-                register.tab().trim(), register.blockItem(), modelData, translationData, tagData,
+                register.tab().trim(), register.blockItem(), factoryClass, modelData, translationData, tagData,
                 recipeData, spawnEggData, fuelData, compostableData, flammableData);
     }
 

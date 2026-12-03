@@ -5,6 +5,11 @@ import com.mojang.logging.LogUtils;
 import io.anno.annolib.api.AnnoCommand;
 import io.anno.annolib.api.Command;
 import io.anno.annolib.api.Config;
+import io.anno.annolib.api.EntryContext;
+import io.anno.annolib.api.EntryFactory;
+import io.anno.annolib.api.EntryFactoryContext;
+import io.anno.annolib.api.EntryInterceptor;
+import io.anno.annolib.api.Intercept;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.client.AnnoLibKeyMappings;
 import io.anno.annolib.internal.AnnotationScanner;
@@ -82,6 +87,7 @@ public class AnnoLib {
 
     private static final List<ScannedEntry> ENTRIES = new ArrayList<>();
     private static final List<ScannedTab> TABS = new ArrayList<>();
+    private static final List<ScannedInterceptor> INTERCEPTORS = new ArrayList<>();
     private static final Map<ResourceKey<? extends Registry<?>>, List<ScannedEntry>> BY_REGISTRY = new LinkedHashMap<>();
     private static final Map<Class<?>, ScannedEntry> BY_ANNOTATED_CLASS = new ConcurrentHashMap<>();
     private static final Map<Block, Item> BLOCK_ITEMS = new ConcurrentHashMap<>();
@@ -170,6 +176,7 @@ public class AnnoLib {
             AnnotationScanner.Result result = AnnotationScanner.scan();
             ENTRIES.addAll(result.entries());
             TABS.addAll(result.tabs());
+            scanInterceptors();
 
             for (ScannedEntry entry : ENTRIES) {
                 if (entry.isField()) {
@@ -192,6 +199,119 @@ public class AnnoLib {
         }
 
         registerConfigs();
+    }
+
+    private static void scanInterceptors() {
+        INTERCEPTORS.clear();
+        for (AnnotationHit hit : AnnotationScan.index().find(Intercept.class, ElementType.TYPE)) {
+            Intercept annotation = hit.readAnnotation(Intercept.class);
+            if (annotation == null) {
+                continue;
+            }
+            Class<?> type = hit.loadClass();
+            if (!EntryInterceptor.class.isAssignableFrom(type)) {
+                throw new AnnoLibException("@Intercept class " + hit.source()
+                        + " must implement " + EntryInterceptor.class.getName());
+            }
+
+            EntryInterceptor interceptor;
+            try {
+                Constructor<?> constructor = type.getDeclaredConstructor();
+                if (!constructor.trySetAccessible()) {
+                    throw new AnnoLibException("Cannot access the no-arg constructor of " + hit.source());
+                }
+                interceptor = (EntryInterceptor) constructor.newInstance();
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (NoSuchMethodException e) {
+                throw new AnnoLibException("@Intercept class " + hit.source()
+                        + " needs a no-arg constructor", e);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause() == null ? e : e.getCause();
+                throw new AnnoLibException("Constructor of " + hit.source() + " threw " + cause, cause);
+            } catch (ReflectiveOperationException e) {
+                throw new AnnoLibException("Cannot instantiate @Intercept class " + hit.source(), e);
+            }
+
+            INTERCEPTORS.add(new ScannedInterceptor(interceptor, annotation.mods(), annotation.ids(),
+                    annotation.registries(), annotation.priority(), hit.source()));
+        }
+
+        INTERCEPTORS.sort(Comparator.comparingInt(ScannedInterceptor::priority).reversed()
+                .thenComparing(ScannedInterceptor::source));
+        if (!INTERCEPTORS.isEmpty()) {
+            LOGGER.info("[AnnoLib] Loaded {} entry interceptors", INTERCEPTORS.size());
+        }
+    }
+
+    private record ScannedInterceptor(
+            EntryInterceptor instance,
+            String[] mods,
+            String[] ids,
+            String[] registries,
+            int priority,
+            String source
+    ) {
+        private boolean matches(ScannedEntry entry) {
+            if (mods.length > 0) {
+                boolean matched = false;
+                for (String mod : mods) {
+                    if (mod == null || mod.isBlank()) {
+                        continue;
+                    }
+                    if (mod.equals(entry.ownerModId()) || mod.equals(entry.namespace())) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            }
+
+            if (ids.length > 0) {
+                boolean matched = false;
+                for (String id : ids) {
+                    if (id == null || id.isBlank()) {
+                        continue;
+                    }
+                    if (matchesId(id, entry.id())) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            }
+
+            if (registries.length > 0) {
+                ResourceLocation registry = entry.registryType().registryKey().location();
+                boolean matched = false;
+                for (String pattern : registries) {
+                    if (pattern == null || pattern.isBlank()) {
+                        continue;
+                    }
+                    if (pattern.equals(registry.toString())
+                            || (!pattern.contains(":") && pattern.equals(registry.getPath()))) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static boolean matchesId(String pattern, ResourceLocation id) {
+            if (pattern.endsWith("*")) {
+                return id.toString().startsWith(pattern.substring(0, pattern.length() - 1));
+            }
+            return pattern.equals(id.toString());
+        }
     }
 
     private static void registerConfigs() {
@@ -272,23 +392,121 @@ public class AnnoLib {
     }
 
     private static void registerEntry(RegisterEvent event, ScannedEntry entry) {
+        if (entry.factoryClass() != null && !entry.isField()) {
+            throw new AnnoLibException("@Register factory requires a field entry: " + entry);
+        }
+        Field factoryField = entry.factoryClass() == null ? null : prepareFactoryField(entry);
         Object value = resolveValue(entry);
+
         if (!entry.registryType().accepts(value)) {
             throw new AnnoLibException("Entry " + entry + " produced " + value.getClass().getName()
                     + ", but registry " + entry.registryType().registryKey().location()
                     + " expects " + entry.registryType().valueType().getName());
         }
+        if (!entry.declaredType().isInstance(value)) {
+            throw new AnnoLibException("Entry " + entry + " produced " + value.getClass().getName()
+                    + ", which is not assignable to " + entry.declaredType().getName());
+        }
+
+        EntryContext context = entryContext(entry, value);
+        for (ScannedInterceptor interceptor : INTERCEPTORS) {
+            if (!interceptor.matches(entry)) {
+                continue;
+            }
+            try {
+                interceptor.instance().beforeRegister(context);
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new AnnoLibException("Interceptor " + interceptor.source()
+                        + " failed before registering " + entry, t);
+            }
+        }
+
+        if (factoryField != null) {
+            setField(factoryField, value, entry);
+        }
 
         try {
             registerRaw(event, entry.registryType().registryKey(), entry.id(), value);
         } catch (AnnoLibException e) {
+            restoreField(factoryField, null, entry);
             throw e;
         } catch (Throwable t) {
+            restoreField(factoryField, null, entry);
             throw new AnnoLibException("Failed to register " + entry + ": " + t.getMessage(), t);
         }
 
         entry.setValue(value);
         LOGGER.debug("[AnnoLib] Registered {} ({})", entry, value.getClass().getName());
+
+        for (int i = INTERCEPTORS.size() - 1; i >= 0; i--) {
+            ScannedInterceptor interceptor = INTERCEPTORS.get(i);
+            if (!interceptor.matches(entry)) {
+                continue;
+            }
+            try {
+                interceptor.instance().afterRegister(context);
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new AnnoLibException("Interceptor " + interceptor.source()
+                        + " failed after registering " + entry, t);
+            }
+        }
+    }
+
+    private static EntryContext entryContext(ScannedEntry entry, Object value) {
+        return new EntryContext(entry.ownerModId(), entry.id(), entry.registryType().registryKey(),
+                entry.declaredType(), entry.isField(), entry.source(), value);
+    }
+
+    private static Field prepareFactoryField(ScannedEntry entry) {
+        if (!entry.isField()) {
+            return null;
+        }
+        Field field;
+        try {
+            field = entry.annotatedClass().getDeclaredField(entry.memberName());
+        } catch (NoSuchFieldException e) {
+            throw new AnnoLibException("Cannot find field " + entry.source(), e);
+        }
+        if (Modifier.isFinal(field.getModifiers())) {
+            throw new AnnoLibException("Entry " + entry + " uses a factory, so its field must be non-final"
+                    + " and empty; AnnoLib fills it with the created value");
+        }
+        if (!field.trySetAccessible()) {
+            throw new AnnoLibException("Cannot access field " + entry.source());
+        }
+        try {
+            if (field.get(null) != null) {
+                throw new AnnoLibException("Factory entry " + entry
+                        + " must start with an empty field; constructing an unused Item/Block leaves"
+                        + " an unregistered intrusive holder");
+            }
+        } catch (IllegalAccessException e) {
+            throw new AnnoLibException("Cannot read field " + entry.source(), e);
+        }
+        return field;
+    }
+
+    private static void setField(Field field, Object value, ScannedEntry entry) {
+        try {
+            field.set(null, value);
+        } catch (IllegalAccessException e) {
+            throw new AnnoLibException("Cannot update field " + entry.source(), e);
+        }
+    }
+
+    private static void restoreField(Field field, Object value, ScannedEntry entry) {
+        if (field == null) {
+            return;
+        }
+        try {
+            field.set(null, value);
+        } catch (IllegalAccessException e) {
+            LOGGER.error("[AnnoLib] Could not restore field {} after a failed registration", entry.source(), e);
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -297,7 +515,56 @@ public class AnnoLib {
         event.register((ResourceKey) key, id, () -> value);
     }
 
+    private static Object createFactoryValue(ScannedEntry entry) {
+        Class<?> factoryType = entry.factoryClass();
+        if (!EntryFactory.class.isAssignableFrom(factoryType)) {
+            throw new AnnoLibException("@Register factory " + factoryType.getName()
+                    + " must implement " + EntryFactory.class.getName() + " on " + entry);
+        }
+
+        EntryFactory factory;
+        try {
+            Constructor<?> constructor = factoryType.getDeclaredConstructor();
+            if (!constructor.trySetAccessible()) {
+                throw new AnnoLibException("Cannot access the no-arg constructor of factory "
+                        + factoryType.getName() + " on " + entry);
+            }
+            factory = (EntryFactory) constructor.newInstance();
+        } catch (AnnoLibException e) {
+            throw e;
+        } catch (NoSuchMethodException e) {
+            throw new AnnoLibException("@Register factory " + factoryType.getName()
+                    + " needs a no-arg constructor (entry " + entry + ")", e);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new AnnoLibException("Constructor of factory " + factoryType.getName()
+                    + " threw " + cause + " (entry " + entry + ")", cause);
+        } catch (ReflectiveOperationException e) {
+            throw new AnnoLibException("Cannot instantiate @Register factory "
+                    + factoryType.getName() + " (entry " + entry + ")", e);
+        }
+
+        EntryFactoryContext context = new EntryFactoryContext(entry.ownerModId(), entry.id(),
+                entry.registryType().registryKey(), entry.declaredType(), entry.isField(), entry.source());
+        Object value;
+        try {
+            value = factory.create(context);
+        } catch (Throwable t) {
+            throw new AnnoLibException("@Register factory " + factoryType.getName()
+                    + " failed for " + entry + ": " + t, t);
+        }
+        if (value == null) {
+            throw new AnnoLibException("@Register factory " + factoryType.getName()
+                    + " returned null for " + entry);
+        }
+        return value;
+    }
+
     private static Object resolveValue(ScannedEntry entry) {
+        if (entry.factoryClass() != null) {
+            return createFactoryValue(entry);
+        }
+
         Class<?> clazz = AnnotationScanner.loadClass(entry.className(), true);
 
         if (entry.isField()) {

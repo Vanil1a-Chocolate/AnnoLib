@@ -1,6 +1,7 @@
 package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Compostable;
+import io.anno.annolib.api.EntryFactory;
 import io.anno.annolib.api.Flammable;
 import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
@@ -37,6 +38,7 @@ public final class ScannedEntry {
     private final Class<?> explicitType;
     private final String tab;
     private final boolean blockItem;
+    private final Class<? extends EntryFactory> factoryClass;
     private final ModelData model;
     private final TranslationData translation;
     private final List<TagData> tags;
@@ -54,6 +56,7 @@ public final class ScannedEntry {
     public ScannedEntry(String ownerModId, boolean field, Class<?> annotatedClass, String className,
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
+                        Class<? extends EntryFactory> factoryClass,
                         ModelData model, TranslationData translation, List<TagData> tags,
                         List<RecipeData> recipes, SpawnEggData spawnEgg, FuelData fuel,
                         CompostableData compostable, FlammableData flammable) {
@@ -69,6 +72,7 @@ public final class ScannedEntry {
         this.explicitType = explicitType;
         this.tab = tab == null ? "" : tab;
         this.blockItem = blockItem;
+        this.factoryClass = factoryClass;
         this.model = model;
         this.translation = translation;
         this.tags = List.copyOf(tags);
@@ -121,6 +125,10 @@ public final class ScannedEntry {
 
     public String tab() {
         return tab;
+    }
+
+    public Class<? extends EntryFactory> factoryClass() {
+        return factoryClass;
     }
 
     public boolean blockItem() {

@@ -30,6 +30,7 @@
 - **数据映射**：`@Fuel` / `@Compostable` 生成 NeoForge 燃料/堆肥数据映射；`@Flammable` 设置方块燃烧属性。
 - **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
 - **配置注册**：`@Config` 自动把 `ModConfigSpec` 注册到所属模组的配置容器。
+- **稳定注册拦截**：`@Intercept` 对 AnnoLib 管理的条目执行注册前/后钩子；`@Register(factory = ...)` 支持安全包装，避免产生未注册的 intrusive holder。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -201,6 +202,7 @@ index.find(MyEntry.class, "testmod");
 | `type` | `Object.class` | 显式指定注册表值类型，例如 `Item.class`。为空时自动推断。 |
 | `tab` | `""` | 创造栏 id。不带命名空间时使用条目自己的命名空间，例如 `"main"`；原版栏写 `"minecraft:building_blocks"`。 |
 | `blockItem` | `true` | 方块是否自动注册同 id 的 `BlockItem`。自己注册 BlockItem 时设为 `false`。 |
+| `factory` | `EntryFactory.class` | 可选工厂，用于一次性创建最终注册对象。字段必须为空且非 final。 |
 
 支持的目标：
 
@@ -218,11 +220,80 @@ public class RubySword extends SwordItem {
 }
 ```
 
+### 安全包装：`@Register(factory = ...)`
+
+如果需要在注册前把物品包装成自定义子类，必须让工厂创建最终对象，不能先构造一个再替换：
+
+```java
+@Register(value = "ruby_wrapped", factory = RubyItemFactory.class)
+@Translation(en = "Wrapped Ruby", zhCn = "包装红宝石")
+@Model(texture = "item/ruby")
+public static Item RUBY_WRAPPED; // 由 AnnoLib 填充
+```
+
+```java
+public final class RubyItemFactory implements EntryFactory {
+    @Override
+    public Object create(EntryFactoryContext context) {
+        return new WrappedRubyItem(new Item.Properties().stacksTo(16));
+    }
+}
+```
+
+- 工厂字段必须是 `static`、非 final、且初始值为空；AnnoLib 在注册成功后填入创建的对象。
+- 工厂必须有无参构造，返回类型要匹配字段类型和注册表。
+- 只构造最终对象一次。NeoForge 1.21.1 中 `Item` / `Block` 构造时会创建 intrusive holder；丢弃一个已构造实例会导致启动时报 `Some intrusive holders were not registered`。
+- 工厂条目目前只支持字段式写法，不支持 `@Register` 类式条目。
+
 自动 id 转换示例：
 
 - `RUBY_SWORD` → `ruby_sword`
 - `RubySword` → `ruby_sword`
 - `rubySword` → `ruby_sword`
+
+### `@Intercept`
+
+用注解对 AnnoLib 管理的 `@Register` 条目增加注册前/注册后逻辑：
+
+```java
+@Intercept(
+        mods = {"testmod"},
+        ids = {"testmod:ruby_wrapped"},
+        registries = {"minecraft:item"},
+        priority = 0
+)
+public final class RubyWrappedInterceptor implements EntryInterceptor {
+    @Override
+    public void beforeRegister(EntryContext context) {
+        // 注册前：可以修改当前对象
+    }
+
+    @Override
+    public void afterRegister(EntryContext context) {
+        // 注册后：只读
+    }
+}
+```
+
+- `mods`：按所有者 mod id 或命名空间匹配；空数组表示不限。
+- `ids`：按注册 id 匹配，末尾 `*` 表示前缀通配；空数组表示不限。
+- `registries`：按注册表匹配，可写 `minecraft:item` 或 `item`；空数组表示不限。
+- `priority`：数值越大，`beforeRegister` 越先执行；`afterRegister` 按相反顺序执行。
+- `beforeRegister` 只能原地修改当前对象，**不能返回替换对象**。
+- 需要包装成自定义 `Item` / `Block` 时使用 `@Register(factory = ...)`，不要先构造原对象再替换。
+- `@Intercept` 只作用于 AnnoLib 管理的条目，不拦截原版或其他模组自己注册的对象。
+
+`EntryContext` 提供：
+
+```java
+context.modId();        // 条目所属 mod
+context.id();           // 注册 id
+context.registryKey();  // 注册表 key
+context.declaredType(); // 字段/类的声明类型
+context.field();        // 是否字段式条目
+context.source();       // 源码位置
+context.value();        // 当前对象；afterRegister 时是已注册对象
+```
 
 ### `@Translation`
 
@@ -618,6 +689,8 @@ AnnoLib.allTabs();
 - 条目注册在**第一个 `RegisterEvent`** 时统一准备；自定义 `RegistryType` 必须在这之前注册好。
 - 字段式条目会在注册时加载并初始化其所在类。不要在字段初始化时访问尚不可用的注册表。
 - 字段值必须是最终要注册的对象本身（例如 `Item`、`Block`），不支持 `DeferredHolder` / `DeferredItem` 之类的包装类型。
+- `@Register(factory = ...)` 的字段必须为空且非 final；工厂只构造最终对象一次。
+- `@Intercept` 只作用于 AnnoLib 管理的 `@Register` 条目；原版和其他模组自行注册的对象需要 NeoForge 事件或额外的 Mixin 扩展，当前版本不包含全局 Mixin 拦截。
 - 类式条目需要**无参构造**，并且类必须是可实例化的；`@Translation` / `@Model` 写在类上。
 - 字段式条目把 `@Translation` / `@Model` 写在字段上；写在持有类上不会应用到字段条目。
 - 一个 jar 推荐只包含一个 mod。一个 jar 多个 mod 时，注解条目会归到第一个 mod 的命名空间；可以用 `@Register(namespace = "...")` 覆盖。
@@ -640,6 +713,7 @@ AnnoLib.allTabs();
 
 - 字段式普通物品、食物、剑
 - 类式物品
+- 工厂包装物品 `ruby_wrapped` + `@Intercept` 前后钩子
 - 方块 + 自动 BlockItem
 - 中英文及其他语言
 - 物品/方块/BlockItem 模型生成
@@ -666,13 +740,15 @@ AnnoLib.allTabs();
 - 服务端日志确认注册命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`
+- 服务端日志确认 `@Intercept` 加载 1 个拦截器，`beforeRegister` / `afterRegister` 对 `testmod:ruby_wrapped` 执行
+- `testmod:ruby_wrapped` 由工厂创建为 `WrappedRubyItem`，字段与注册对象一致，最大堆叠 16
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 9 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
 - `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
-- ScannerLib 日志确认索引 8 种注解、19 个使用点，来自 3 个模组
+- ScannerLib 日志确认索引 9 种注解、21 个使用点，来自 3 个模组
 - `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
 - 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
 

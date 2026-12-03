@@ -65,4 +65,14 @@ public @interface Register {
      * Set to {@code false} when you register the block item yourself.
      */
     boolean blockItem() default true;
+
+    /**
+     * Optional factory used to create the final registered value.
+     *
+     * <p>When set, the annotated field must be empty. Factory entries are
+     * field-based; class entries are not supported. This is the safe way to
+     * register a wrapper item/block, because only one registry object is ever
+     * constructed.</p>
+     */
+    Class<? extends EntryFactory> factory() default EntryFactory.class;
 }

@@ -9,5 +9,6 @@
   "item.testmod.ruby_cow_spawn_egg": "Ruby Cow Spawn Egg",
   "item.testmod.ruby_sword": "Ruby Sword (class)",
   "item.testmod.ruby_sword_field": "Ruby Sword (field)",
+  "item.testmod.ruby_wrapped": "Wrapped Ruby",
   "itemGroup.testmod.main": "Test Mod"
 }

@@ -33,4 +33,9 @@ public final class ModItems {
     @Translation(en = "Ruby Sword (field)", zhCn = "红宝石剑（字段）")
     @Model(handheld = true)
     public static final Item RUBY_SWORD = new SwordItem(Tiers.DIAMOND, new Item.Properties());
+
+    @Register(value = "ruby_wrapped", factory = RubyItemFactory.class)
+    @Translation(en = "Wrapped Ruby", zhCn = "包装红宝石")
+    @Model(texture = "item/ruby")
+    public static Item RUBY_WRAPPED;
 }
