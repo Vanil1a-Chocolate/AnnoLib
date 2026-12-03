@@ -36,6 +36,7 @@
 - 客户端 `TestClientAudit`：8 项客户端检查
 - `testmod/validate-datagen.ps1`：56 项生成文件检查
 - 客户端网络包完整往返验证
+- 使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
 
 ### 安装要求
 

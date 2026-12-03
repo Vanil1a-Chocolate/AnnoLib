@@ -784,6 +784,7 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
 - `testmod/validate-datagen.ps1` 检查 56 项生成文件和内容，全部通过
 - 服务端 `TestAudit` 检查 26 项注册、tag、配方、数据映射、属性、组件、命令和配置，26/26 通过
+- 使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
 - 客户端 `TestClientAudit` 检查 8 项按键、创造栏、资源、lang 和配置，8/8 通过
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
