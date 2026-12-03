@@ -761,12 +761,15 @@ AnnoLib.allTabs();
 
 - `gradlew.bat build` 构建通过
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
+- `testmod/validate-datagen.ps1` 检查 56 项生成文件和内容，全部通过
+- 服务端 `TestAudit` 检查 26 项注册、tag、配方、数据映射、属性、组件、命令和配置，26/26 通过
+- 客户端 `TestClientAudit` 检查 8 项按键、创造栏、资源、lang 和配置，8/8 通过
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
 - 服务端日志确认 `@ItemAttributes` 给 `minecraft:diamond_sword` 添加了 `+2` 攻击力修饰符
 - `runData` 生成 `data/c/tags/item/gems.json`，包含 `minecraft:diamond` 和 `minecraft:emerald`
-- 服务端日志确认注册命令 `/ruby`
+- 服务端日志确认注册并执行命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`
 - 服务端日志确认 `@Intercept` 加载 1 个拦截器，`beforeRegister` / `afterRegister` 对 `testmod:ruby_wrapped` 执行
@@ -774,11 +777,45 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runClient` 客户端启动成功，日志显示 9 个条目加入 `testmod:main` 创造栏
 - `gradlew.bat :testmod:runServer` 专用服务端启动成功，条目正常注册
 - `testmod` 自动注册 2 个注解网络包（`test_request` / `test_response`）
-- `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
+- 客户端日志确认收到 `pong: hello from client`，注解网络包完成一次完整往返
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
-- 注解网络包：客户端登录发送 `TestRequestPacket`，服务端回复 `TestResponsePacket`
-- 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
+- `AnnotationDataTest` 验证 recipe、tag、spawn egg、model、translation、fuel、compostable、flammable 的解析和非法值拒绝
+
+## 测试命令
+
+```bash
+gradlew.bat :annolib:test
+gradlew.bat :testmod:runData
+powershell -ExecutionPolicy Bypass -File testmod/validate-datagen.ps1
+gradlew.bat :testmod:runServer
+gradlew.bat :testmod:runClient
+```
+
+`runServer` / `runClient` 启动后会执行 `TestAudit` / `TestClientAudit`，失败会抛出异常。
+
+## 注解测试覆盖
+
+| 注解 | 验证内容 |
+| --- | --- |
+| `@Register` | 物品/方块/类注册、namespace、factory 字段与注册对象一致 |
+| `@Translation` | `en_us` / `zh_cn` / `ja_jp` 语言键和内容 |
+| `@Model` | 物品模型、楼梯/台阶/栅栏 blockstate、block 模型、刷怪蛋模型 |
+| `@SpawnEgg` | 刷怪蛋物品、实体类型、模型和语言 |
+| `@Tag` | 条目 tag、block/item tag、`targets` 给原版物品加 tag |
+| `@ShapedRecipe` | 配方存在、类型为 shaped、pattern 正确 |
+| `@ShapelessRecipe` | 配方存在、类型为 shapeless、结果数量正确 |
+| `@Fuel` | 运行时 `getBurnTime` 为 1600 |
+| `@Compostable` | 运行时堆肥概率为 0.65 |
+| `@Flammable` | `FireBlock` 的 ignite/burn 分别为 5/20 |
+| `@CreativeTab` | 服务端注册、客户端创造栏包含 9 个条目 |
+| `@Command` | 命令节点存在且 `/ruby` 执行成功 |
+| `@KeyMapping` | 客户端按键列表包含 `key.testmod.ruby` |
+| `@Config` | 配置已加载，布尔和数值项正确 |
+| `@Packet` / `@PacketHandler` | 客户端登录发送请求，客户端收到 `pong: hello from client` |
+| `@Intercept` | before/after 均执行，factory 字段和注册对象一致 |
+| `@ItemAttributes` | 原版钻石剑存在 +2 攻击力 modifier |
+| `@ItemComponents` | 原版苹果最大堆叠为 16 |
 
 ## 许可
 

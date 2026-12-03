@@ -5,18 +5,22 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public final class TestConfig {
+    public static final ModConfigSpec.BooleanValue RUBY_ENABLED;
+    public static final ModConfigSpec.DoubleValue RUBY_DAMAGE_BONUS;
+
     @Config(type = ModConfig.Type.COMMON)
-    public static final ModConfigSpec SPEC = buildSpec();
+    public static final ModConfigSpec SPEC;
 
-    private TestConfig() {
-    }
-
-    private static ModConfigSpec buildSpec() {
+    static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
         builder.comment("Test mod settings").push("ruby");
-        builder.comment("Enable ruby features").define("enabled", true);
-        builder.comment("Ruby sword damage bonus").defineInRange("damage_bonus", 2.0D, 0.0D, 100.0D);
+        RUBY_ENABLED = builder.comment("Enable ruby features").define("enabled", true);
+        RUBY_DAMAGE_BONUS = builder.comment("Ruby sword damage bonus")
+                .defineInRange("damage_bonus", 2.0D, 0.0D, 100.0D);
         builder.pop();
-        return builder.build();
+        SPEC = builder.build();
+    }
+
+    private TestConfig() {
     }
 }

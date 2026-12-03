@@ -1,0 +1,78 @@
+package io.anno.testmod.client;
+
+import com.mojang.logging.LogUtils;
+import io.anno.testmod.TestConfig;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.flag.FeatureFlagSet;
+import net.minecraft.world.item.CreativeModeTab;
+import org.slf4j.Logger;
+
+import java.util.Arrays;
+
+/**
+ * Client-side audit for resources and registrations that only exist on the
+ * client, such as key mappings and generated resource files.
+ */
+public final class TestClientAudit {
+    private static final Logger LOGGER = LogUtils.getLogger();
+    private static int passed;
+    private static int failed;
+
+    private TestClientAudit() {
+    }
+
+    public static void run() {
+        passed = 0;
+        failed = 0;
+
+        KeyMapping[] mappings = Minecraft.getInstance().options.keyMappings;
+        check("key_mapping", Arrays.stream(mappings)
+                .anyMatch(mapping -> mapping.getName().equals("key.testmod.ruby")));
+
+        CreativeModeTab tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(
+                ResourceLocation.fromNamespaceAndPath("testmod", "main"));
+        if (tab != null && Minecraft.getInstance().getConnection() != null
+                && Minecraft.getInstance().level != null) {
+            FeatureFlagSet features = Minecraft.getInstance().getConnection().enabledFeatures();
+            HolderLookup.Provider holders = Minecraft.getInstance().level.registryAccess();
+            tab.buildContents(new CreativeModeTab.ItemDisplayParameters(features,
+                    Minecraft.getInstance().player != null
+                            && Minecraft.getInstance().player.canUseGameMasterBlocks(), holders));
+        }
+        check("creative_tab.contents", tab != null && tab.getDisplayItems().size() == 9);
+
+        ResourceManager resources = Minecraft.getInstance().getResourceManager();
+        check("resource.item_model", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "models/item/ruby.json")).isPresent());
+        check("resource.blockstate", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "blockstates/ruby_stairs.json")).isPresent());
+        check("resource.spawn_egg_model", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "models/item/ruby_cow_spawn_egg.json")).isPresent());
+        check("resource.lang_en", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "lang/en_us.json")).isPresent());
+        check("resource.lang_zh", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "lang/zh_cn.json")).isPresent());
+
+        check("config.client", TestConfig.SPEC.isLoaded() && TestConfig.RUBY_ENABLED.get());
+
+        LOGGER.info("[test-audit-client] {} passed, {} failed", passed, failed);
+        if (failed > 0) {
+            throw new IllegalStateException("AnnoLib client audit failed: " + failed + " check(s)");
+        }
+    }
+
+    private static void check(String name, boolean condition) {
+        if (condition) {
+            passed++;
+            LOGGER.info("[test-audit-client] PASS {}", name);
+        } else {
+            failed++;
+            LOGGER.error("[test-audit-client] FAIL {}", name);
+        }
+    }
+}

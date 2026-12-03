@@ -28,8 +28,7 @@ public class TestMod {
                 event -> event.put(ModEntities.RUBY_COW, Cow.createAttributes().build()));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.server.ServerStartedEvent event) ->
-                        LOGGER.info("[testmod] diamond sword attributes: {}",
-                                new ItemStack(Items.DIAMOND_SWORD).getAttributeModifiers()));
+                        TestAudit.onServerStarted(event.getServer()));
     }
 
     private void onLoadComplete(FMLLoadCompleteEvent event) {
