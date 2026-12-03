@@ -22,7 +22,17 @@ repositories {
     maven { url 'https://maven.neoforged.net/releases' }
 }
 
+configurations {
+    embeddedApi {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+}
+
 dependencies {
+    compileOnly project(':api')
+    embeddedApi project(':api')
+    testImplementation project(':api')
     compileOnly "io.scannerlib:scannerlib-api:${scannerlib_version}"
     implementation "net.neoforged:neoforge:${neo_version}"
 
@@ -57,6 +67,24 @@ tasks.withType(ProcessResources).configureEach {
     inputs.properties replaceProperties
     filesMatching(['META-INF/neoforge.mods.toml']) {
         expand replaceProperties
+    }
+}
+
+tasks.named('jar', Jar) {
+    dependsOn project(':api').tasks.named('jar')
+    from({ configurations.embeddedApi.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/LICENSE'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(
+                'Implementation-Title': 'AnnoLib',
+                'Implementation-Version': project.version,
+                'Implementation-Vendor': 'AnnoLib'
+        )
+    }
+    from(rootProject.file('LICENSE')) {
+        into 'META-INF'
     }
 }
 

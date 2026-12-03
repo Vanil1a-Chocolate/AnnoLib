@@ -80,7 +80,8 @@
 
 ```
 anno/
-├── annolib/     # NeoForge 注册库
+├── api/         # annolib-api：注解和公开 API，不单独作为 mod 运行
+├── annolib/     # NeoForge 实现和 mod jar，内含 API
 ├── testmod/     # 示例模组（字段式、类式、食物、方块、BlockItem、创造栏等）
 └── README.md
 ```
@@ -103,11 +104,13 @@ gradlew.bat :testmod:runClient
 发布产物：
 
 ```text
-annolib/build/libs/annolib-1.2.0.jar
+annolib/build/libs/annolib-1.2.0.jar          # NeoForge mod，内含 API
 annolib/build/libs/annolib-1.2.0-sources.jar
+api/build/libs/annolib-api-1.2.0.jar          # 可选：只编译 API 时使用
+api/build/libs/annolib-api-1.2.0-sources.jar
 ```
 
-运行时需要同时安装 AnnoLib 和 ScannerLib：
+运行时只需要安装：
 
 ```text
 mods/
@@ -116,6 +119,8 @@ mods/
 ```
 
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
+
+`annolib-api` 是给其他库/模组编译 API 时使用的普通 jar，不是独立 mod，不要放进 `mods/`；`annolib` mod jar 已经内含 API class。
 
 版本变更见 [`CHANGELOG.md`](CHANGELOG.md)。
 
@@ -142,6 +147,16 @@ dependencies {
     implementation "io.anno:annolib:1.2.0"
 }
 ```
+
+如果只是给其他库编译 API，不想依赖整个 NeoForge 实现，可以用：
+
+```groovy
+dependencies {
+    compileOnly "io.anno:annolib-api:1.2.0"
+}
+```
+
+运行时仍然需要 `annolib` mod jar；`annolib-api` 不单独放进 `mods/`。
 
 如果是在同一个 Gradle 多项目里开发（像 `testmod` 那样），用：
 

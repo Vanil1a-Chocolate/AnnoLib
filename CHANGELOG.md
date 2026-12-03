@@ -2,6 +2,12 @@
 
 ## 1.2.0
 
+### 结构
+
+- 拆分为 `api`（`annolib-api`）和 `annolib`（NeoForge 实现）
+- `annolib` mod jar 内含 API class，现有用户依赖方式不变
+- `annolib-api` 可用于只编译注解/API 的库
+
 ### 注册与 datagen
 
 - `@Register`：字段/类注册、自动注册表推断、自动 BlockItem、创造栏、`factory` 安全包装
