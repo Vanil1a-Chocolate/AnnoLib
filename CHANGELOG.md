@@ -1,0 +1,55 @@
+# Changelog
+
+## 1.2.0
+
+### 注册与 datagen
+
+- `@Register`：字段/类注册、自动注册表推断、自动 BlockItem、创造栏、`factory` 安全包装
+- `@Translation`：`en_us`、`zh_cn` 及任意 locale
+- `@Model`：物品/方块模型、blockstate，支持 `CUBE_ALL`、`STAIRS`、`SLAB`、`FENCE`
+- `@Tag`：item/block tag，支持 `targets` 给已有条目加 tag
+- `@ShapedRecipe` / `@ShapelessRecipe`：合成配方和进度
+
+### 运行时内容
+
+- `@SpawnEgg`：实体刷怪蛋、颜色、模型、语言、创造栏
+- `@Fuel` / `@Compostable`：NeoForge 燃料/堆肥数据映射
+- `@Flammable`：方块燃烧属性
+- `@Command` / `AnnoCommand`：根命令注册
+- `@KeyMapping`：客户端按键注册
+- `@Config`：`ModConfigSpec` 自动注册
+- `@Packet` / `@PacketHandler`：PLAY 阶段注解网络包
+- `@Intercept`：AnnoLib 条目的注册前/后钩子
+- `@ItemAttributes`：通过 `ItemAttributeModifierEvent` 给任意物品加属性
+- `@ItemComponents`：通过 `ModifyDefaultComponentsEvent` 修改任意物品的默认组件
+
+### 稳定性
+
+- 注册前包装使用 `@Register(factory = ...)`，避免产生未注册的 intrusive holder
+- `@Intercept` 只允许原地修改，不允许替换注册对象
+- `@ItemAttributes` / `@ItemComponents` 不替换物品对象，支持原版和其他模组物品
+
+### 测试
+
+- `AnnotationDataTest`：注解解析、非法 recipe/tag/fuel/compostable/flammable 等
+- 服务端 `TestAudit`：26 项运行时检查
+- 客户端 `TestClientAudit`：8 项客户端检查
+- `testmod/validate-datagen.ps1`：56 项生成文件检查
+- 客户端网络包完整往返验证
+
+### 安装要求
+
+- Minecraft 1.21.1
+- NeoForge 21.1.222（兼容 21.1.x）
+- Java 21
+- 运行时同时安装：
+  - `annolib-1.2.0.jar`
+  - `scannerlib-neoforge-1.1.0.jar`
+
+### 已知限制
+
+- 不自动注册实体渲染器、实体属性、生成规则或 loot table
+- 方块模型只支持 `CUBE_ALL`、`STAIRS`、`SLAB`、`FENCE`
+- 合成配方只支持 shaped/shapeless，分类固定为 `MISC`
+- 网络包只支持 PLAY 阶段单向包
+- 当前版本不包含全局 Mixin 拦截

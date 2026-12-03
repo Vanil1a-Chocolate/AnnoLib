@@ -98,6 +98,27 @@ gradlew.bat :testmod:runData
 gradlew.bat :testmod:runClient
 ```
 
+## 发布与安装
+
+发布产物：
+
+```text
+annolib/build/libs/annolib-1.2.0.jar
+annolib/build/libs/annolib-1.2.0-sources.jar
+```
+
+运行时需要同时安装 AnnoLib 和 ScannerLib：
+
+```text
+mods/
+├── annolib-1.2.0.jar
+└── scannerlib-neoforge-1.1.0.jar
+```
+
+`annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
+
+版本变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+
 ## 在其他模组中接入
 
 ### 1. 获取依赖
