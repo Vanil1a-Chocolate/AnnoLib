@@ -1,5 +1,7 @@
 # AnnoLib
 
+**简体中文** | [English](README.en.md)
+
 面向 NeoForge **1.21.1** 的注解驱动注册库。
 
 - **AnnoLib**（`annolib`）：通过注解完成注册、语言/模型 datagen、创造栏、刷怪蛋、配方、数据映射、命令、按键、配置、网络包和注册拦截。
@@ -83,7 +85,8 @@ anno/
 ├── api/         # annolib-api：注解和公开 API，不单独作为 mod 运行
 ├── annolib/     # NeoForge 实现和 mod jar，内含 API
 ├── testmod/     # 示例模组（字段式、类式、食物、方块、BlockItem、创造栏等）
-└── README.md
+├── README.md
+└── README.en.md
 ```
 
 ## 构建
