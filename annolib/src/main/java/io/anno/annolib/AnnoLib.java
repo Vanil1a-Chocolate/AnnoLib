@@ -10,10 +10,14 @@ import io.anno.annolib.api.EntryFactory;
 import io.anno.annolib.api.EntryFactoryContext;
 import io.anno.annolib.api.EntryInterceptor;
 import io.anno.annolib.api.Intercept;
+import io.anno.annolib.api.ItemAttributes;
+import io.anno.annolib.api.ItemComponents;
+import io.anno.annolib.api.ItemComponentsHandler;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.client.AnnoLibKeyMappings;
 import io.anno.annolib.internal.AnnotationScanner;
 import io.anno.annolib.internal.AnnoLibException;
+import io.anno.annolib.internal.ItemMatcher;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedTab;
 import io.anno.annolib.internal.network.AnnoLibNetwork;
@@ -22,13 +26,17 @@ import io.scannerlib.api.AnnotationScan;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.Registry;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -51,6 +59,8 @@ import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
+import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.slf4j.Logger;
@@ -88,6 +98,9 @@ public class AnnoLib {
     private static final List<ScannedEntry> ENTRIES = new ArrayList<>();
     private static final List<ScannedTab> TABS = new ArrayList<>();
     private static final List<ScannedInterceptor> INTERCEPTORS = new ArrayList<>();
+    private static final List<ScannedItemAttributes> ITEM_ATTRIBUTES = new ArrayList<>();
+    private static final List<ScannedItemComponents> ITEM_COMPONENTS = new ArrayList<>();
+    private static final Set<ResourceLocation> MISSING_ATTRIBUTES = ConcurrentHashMap.newKeySet();
     private static final Map<ResourceKey<? extends Registry<?>>, List<ScannedEntry>> BY_REGISTRY = new LinkedHashMap<>();
     private static final Map<Class<?>, ScannedEntry> BY_ANNOTATED_CLASS = new ConcurrentHashMap<>();
     private static final Map<Block, Item> BLOCK_ITEMS = new ConcurrentHashMap<>();
@@ -96,6 +109,7 @@ public class AnnoLib {
     private static volatile boolean scanned;
     private static volatile boolean prepared;
     private static boolean configsRegistered;
+    private static boolean componentsApplied;
 
     public AnnoLib(IEventBus modEventBus) {
         try {
@@ -109,7 +123,9 @@ public class AnnoLib {
         modEventBus.addListener(this::onCommonSetup);
         modEventBus.addListener(this::onBuildTabContents);
         modEventBus.addListener(this::onLoadComplete);
+        modEventBus.addListener(this::onModifyDefaultComponents);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(AnnoLib::onItemAttributeModifier);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             AnnoLibKeyMappings.install(modEventBus);
         }
@@ -177,6 +193,8 @@ public class AnnoLib {
             ENTRIES.addAll(result.entries());
             TABS.addAll(result.tabs());
             scanInterceptors();
+            scanItemAttributes();
+            scanItemComponents();
 
             for (ScannedEntry entry : ENTRIES) {
                 if (entry.isField()) {
@@ -312,6 +330,209 @@ public class AnnoLib {
             }
             return pattern.equals(id.toString());
         }
+    }
+
+    private static void scanItemAttributes() {
+        ITEM_ATTRIBUTES.clear();
+        for (AnnotationHit hit : AnnotationScan.index().find(ItemAttributes.class, ElementType.TYPE)) {
+            ItemAttributes annotation = hit.readAnnotation(ItemAttributes.class);
+            if (annotation == null) {
+                continue;
+            }
+            ItemAttributes.Modifier[] rawModifiers = annotation.value();
+            if (rawModifiers.length == 0) {
+                throw new AnnoLibException("@ItemAttributes has no modifiers on " + hit.source());
+            }
+
+            List<ModifierSpec> modifiers = new ArrayList<>();
+            int index = 0;
+            for (ItemAttributes.Modifier modifier : rawModifiers) {
+                String rawAttribute = modifier.attribute().trim();
+                if (rawAttribute.isEmpty()) {
+                    throw new AnnoLibException("@ItemAttributes has an empty attribute on " + hit.source());
+                }
+                ResourceLocation attribute = parseId(rawAttribute, "minecraft",
+                        "attribute on " + hit.source());
+                ResourceLocation customId = null;
+                if (!modifier.id().isBlank()) {
+                    customId = parseId(modifier.id().trim(), hit.ownerModId(),
+                            "modifier id on " + hit.source());
+                }
+                modifiers.add(new ModifierSpec(attribute, modifier.amount(), modifier.operation(),
+                        modifier.slot(), customId, index++));
+            }
+
+            ITEM_ATTRIBUTES.add(new ScannedItemAttributes(hit.ownerModId(), annotation.mods(),
+                    annotation.items(), parseTags(annotation.tags(), hit.ownerModId(), hit.source()),
+                    List.copyOf(modifiers), hit.source()));
+        }
+        if (!ITEM_ATTRIBUTES.isEmpty()) {
+            LOGGER.info("[AnnoLib] Loaded {} item attribute annotations", ITEM_ATTRIBUTES.size());
+        }
+    }
+
+    private static void scanItemComponents() {
+        ITEM_COMPONENTS.clear();
+        for (AnnotationHit hit : AnnotationScan.index().find(ItemComponents.class, ElementType.TYPE)) {
+            ItemComponents annotation = hit.readAnnotation(ItemComponents.class);
+            if (annotation == null) {
+                continue;
+            }
+            Class<?> type = hit.loadClass();
+            if (!ItemComponentsHandler.class.isAssignableFrom(type)) {
+                throw new AnnoLibException("@ItemComponents class " + hit.source()
+                        + " must implement " + ItemComponentsHandler.class.getName());
+            }
+
+            ItemComponentsHandler handler;
+            try {
+                Constructor<?> constructor = type.getDeclaredConstructor();
+                if (!constructor.trySetAccessible()) {
+                    throw new AnnoLibException("Cannot access the no-arg constructor of " + hit.source());
+                }
+                handler = (ItemComponentsHandler) constructor.newInstance();
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (NoSuchMethodException e) {
+                throw new AnnoLibException("@ItemComponents class " + hit.source()
+                        + " needs a no-arg constructor", e);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause() == null ? e : e.getCause();
+                throw new AnnoLibException("Constructor of " + hit.source() + " threw " + cause, cause);
+            } catch (ReflectiveOperationException e) {
+                throw new AnnoLibException("Cannot instantiate @ItemComponents class " + hit.source(), e);
+            }
+
+            ITEM_COMPONENTS.add(new ScannedItemComponents(annotation.mods(), annotation.items(),
+                    handler, hit.source()));
+        }
+        if (!ITEM_COMPONENTS.isEmpty()) {
+            LOGGER.info("[AnnoLib] Loaded {} item component handlers", ITEM_COMPONENTS.size());
+        }
+    }
+
+    private static List<ResourceLocation> parseTags(String[] tags, String defaultNamespace, String source) {
+        List<ResourceLocation> result = new ArrayList<>();
+        for (String raw : tags) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String value = raw.trim();
+            if (value.startsWith("#")) {
+                value = value.substring(1);
+            }
+            result.add(parseId(value, defaultNamespace, "item tag on " + source));
+        }
+        return List.copyOf(result);
+    }
+
+    private static ResourceLocation parseId(String raw, String defaultNamespace, String what) {
+        try {
+            return raw.contains(":")
+                    ? ResourceLocation.parse(raw)
+                    : ResourceLocation.fromNamespaceAndPath(defaultNamespace, raw);
+        } catch (Exception e) {
+            throw new AnnoLibException("Invalid " + what + ": \"" + raw + "\"", e);
+        }
+    }
+
+    private record ScannedItemAttributes(
+            String ownerModId,
+            String[] mods,
+            String[] items,
+            List<ResourceLocation> tags,
+            List<ModifierSpec> modifiers,
+            String source
+    ) {
+        private boolean matches(ItemStack stack) {
+            return ItemMatcher.matches(mods, items, stack) && ItemMatcher.matchesTags(tags, stack);
+        }
+    }
+
+    private record ModifierSpec(
+            ResourceLocation attribute,
+            double amount,
+            AttributeModifier.Operation operation,
+            EquipmentSlotGroup slot,
+            ResourceLocation customId,
+            int index
+    ) {
+    }
+
+    private record ScannedItemComponents(
+            String[] mods,
+            String[] items,
+            ItemComponentsHandler handler,
+            String source
+    ) {
+        private boolean matches(Item item) {
+            return ItemMatcher.matches(mods, items, item);
+        }
+    }
+
+    private void onModifyDefaultComponents(ModifyDefaultComponentsEvent event) {
+        if (componentsApplied || ITEM_COMPONENTS.isEmpty()) {
+            return;
+        }
+        componentsApplied = true;
+
+        for (Item item : event.getAllItems().toList()) {
+            for (ScannedItemComponents components : ITEM_COMPONENTS) {
+                if (!components.matches(item)) {
+                    continue;
+                }
+                try {
+                    event.modify(item, builder -> components.handler().modify(item, builder));
+                } catch (AnnoLibException e) {
+                    throw e;
+                } catch (Throwable t) {
+                    throw new AnnoLibException("Item components handler " + components.source()
+                            + " failed for " + BuiltInRegistries.ITEM.getKey(item), t);
+                }
+                LOGGER.debug("[AnnoLib] Applied item components from {} to {}",
+                        components.source(), BuiltInRegistries.ITEM.getKey(item));
+            }
+        }
+    }
+
+    private static void onItemAttributeModifier(ItemAttributeModifierEvent event) {
+        if (ITEM_ATTRIBUTES.isEmpty()) {
+            return;
+        }
+        ItemStack stack = event.getItemStack();
+        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (itemId == null) {
+            return;
+        }
+
+        for (ScannedItemAttributes attributes : ITEM_ATTRIBUTES) {
+            if (!attributes.matches(stack)) {
+                continue;
+            }
+            for (ModifierSpec spec : attributes.modifiers()) {
+                Holder<Attribute> holder = BuiltInRegistries.ATTRIBUTE.getHolder(spec.attribute()).orElse(null);
+                if (holder == null) {
+                    if (MISSING_ATTRIBUTES.add(spec.attribute())) {
+                        LOGGER.warn("[AnnoLib] Skipping item attribute {}: attribute is not registered",
+                                spec.attribute());
+                    }
+                    continue;
+                }
+                ResourceLocation id = spec.customId() != null
+                        ? spec.customId()
+                        : generatedAttributeId(attributes, itemId, spec);
+                event.replaceModifier(holder, new AttributeModifier(id, spec.amount(), spec.operation()),
+                        spec.slot());
+                LOGGER.debug("[AnnoLib] Added attribute {} ({}) to {} from {}",
+                        spec.attribute(), id, itemId, attributes.source());
+            }
+        }
+    }
+
+    private static ResourceLocation generatedAttributeId(ScannedItemAttributes attributes,
+                                                         ResourceLocation itemId, ModifierSpec spec) {
+        return ResourceLocation.fromNamespaceAndPath(attributes.ownerModId(),
+                "item_attribute/" + itemId.getPath() + "_" + spec.attribute().getPath() + "_" + spec.index());
     }
 
     private static void registerConfigs() {

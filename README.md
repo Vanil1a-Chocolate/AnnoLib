@@ -27,6 +27,7 @@
 - **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
 - **配置注册**：`@Config` 自动把 `ModConfigSpec` 注册到所属模组的配置容器。
 - **稳定注册拦截**：`@Intercept` 对 AnnoLib 管理的条目执行注册前/后钩子；`@Register(factory = ...)` 支持安全包装，避免产生未注册的 intrusive holder。
+- **物品属性与组件**：`@ItemAttributes` 通过 NeoForge 属性事件给任意物品加属性；`@ItemComponents` 修改任意物品的默认数据组件。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
 - **启动时校验**：重复 id、无效 id、非静态字段、字段为 null、缺少无参构造、未知注册表等都会给出明确错误，而不是静默失败。
@@ -54,6 +55,8 @@
 | `@Packet` | record 类 | 声明注解网络包 |
 | `@PacketHandler` | 类 | 声明网络包处理类 |
 | `@Intercept` | 类 | 拦截 AnnoLib 管理的条目，支持按 mod / id / registry 过滤，提供注册前/后钩子 |
+| `@ItemAttributes` | 类 | 通过 `ItemAttributeModifierEvent` 给任意物品添加属性修饰符 |
+| `@ItemComponents` | 类 | 通过 `ModifyDefaultComponentsEvent` 修改任意物品的默认数据组件 |
 
 ### 辅助类型
 
@@ -68,6 +71,7 @@
 | `EntryContext` | 拦截器上下文：mod、id、注册表、声明类型、当前值 |
 | `EntryFactory` | `@Register(factory = ...)` 使用的工厂接口 |
 | `EntryFactoryContext` | 工厂上下文：mod、id、注册表、声明类型 |
+| `ItemComponentsHandler` | `@ItemComponents` 类的组件修改回调接口 |
 | `AnnoPackets` | 运行时网络包发送辅助 |
 
 > 大多数 datagen 注解（`@Translation`、`@Model`、`@Tag`、`@ShapedRecipe` / `@ShapelessRecipe` 等）需要和 `@Register` 写在同一个字段或类上。
@@ -400,6 +404,52 @@ public static final Block RUBY_FENCE = ...;
 - `@Fuel` / `@Compostable` 可以写在 `Item` 或 `Block` 条目上；方块会自动使用生成的 BlockItem。`@Flammable` 可以写在 `Block` 或 `BlockItem` 条目上。
 - 方块条目设置 `blockItem = false` 时，`@Fuel` / `@Compostable` 会跳过并打印警告。
 
+### `@ItemAttributes`
+
+给任意已注册物品添加属性修饰符，包括原版和其他模组的物品：
+
+```java
+@ItemAttributes(
+        items = "minecraft:diamond_sword",
+        value = @ItemAttributes.Modifier(
+                attribute = "minecraft:generic.attack_damage",
+                amount = 2.0,
+                operation = AttributeModifier.Operation.ADD_VALUE,
+                slot = EquipmentSlotGroup.MAINHAND
+        )
+)
+public final class VanillaSwordTweaks {
+}
+```
+
+- `mods` / `items` / `tags` 用于过滤目标物品；`items` 支持末尾 `*` 通配。
+- `value` 可以包含多个 `@ItemAttributes.Modifier`。
+- `attribute` 不写命名空间时默认为 `minecraft`。
+- `id` 为空时自动生成稳定的 modifier id；需要覆盖时手动指定。
+- 通过 `ItemAttributeModifierEvent` 在运行时添加，不替换物品对象，支持原版和其他模组物品。
+- `tags` 过滤在属性查询时执行，此时物品 tag 已加载。
+- 属性不存在时记录一次警告并跳过，不会导致客户端/服务端崩溃。
+
+### `@ItemComponents`
+
+修改任意物品的默认数据组件：
+
+```java
+@ItemComponents(items = "minecraft:apple")
+public final class AppleComponents implements ItemComponentsHandler {
+    @Override
+    public void modify(Item item, DataComponentPatch.Builder builder) {
+        builder.set(DataComponents.MAX_STACK_SIZE, 16);
+    }
+}
+```
+
+- 类必须实现 `ItemComponentsHandler` 并提供无参构造。
+- `mods` / `items` 过滤目标物品；`items` 支持末尾 `*` 通配。
+- 通过 `ModifyDefaultComponentsEvent` 在注册后修改默认组件，支持原版和其他模组物品。
+- 只修改组件，不替换 `Item` 对象；不会破坏物品身份。
+- 这个阶段物品 tag 可能还未绑定，因此不支持 `tags` 过滤。
+
 ### `@Command`
 
 ```java
@@ -682,6 +732,7 @@ AnnoLib.allTabs();
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
 - 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
+- `@ItemAttributes` 给原版钻石剑加攻击力，`@ItemComponents` 修改原版苹果堆叠数
 - 注解命令 `/ruby` 和客户端按键 `key.testmod.ruby`
 - COMMON 配置 `testmod-common.toml`（`ruby.enabled` / `ruby.damage_bonus`）
 - 实体 + 刷怪蛋生成（`testmod:ruby_cow` / `testmod:ruby_cow_spawn_egg`）
@@ -698,6 +749,8 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
+- 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
+- 服务端日志确认 `@ItemAttributes` 给 `minecraft:diamond_sword` 添加了 `+2` 攻击力修饰符
 - 服务端日志确认注册命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
 - 服务端日志确认注册并加载 `testmod-common.toml`，配置项为 `ruby.enabled` / `ruby.damage_bonus`
