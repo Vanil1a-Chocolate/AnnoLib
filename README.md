@@ -1,21 +1,17 @@
-# AnnoLib + ScannerLib
+# AnnoLib
 
-面向 NeoForge **1.21.1** 的注解驱动注册方案，由两个独立 mod 组成：
+面向 NeoForge **1.21.1** 的注解驱动注册库。
 
-- **ScannerLib**（`scannerlib`）：通用注解扫描库。任何模组都可以声明自己要扫描的注解，ScannerLib 扫描所有模组一次并提供全局索引。
-- **AnnoLib**（`annolib`）：注册库。使用 ScannerLib 的扫描结果完成 `@Register`、语言/模型 datagen、创造栏等功能。
+- **AnnoLib**（`annolib`）：通过注解完成注册、语言/模型 datagen、创造栏、刷怪蛋、配方、数据映射、命令、按键、配置、网络包和注册拦截。
 
 - Minecraft: **1.21.1**
 - NeoForge: **21.1.222**
 - Java: **21**
-- ScannerLib mod id: `scannerlib`
 - AnnoLib mod id: `annolib`
 
 ## 特性
 
-- **扫描与注册解耦**：ScannerLib 只负责发现注解，AnnoLib 只负责解释 `@Register` 并注册；其他模组/其他 lib 可以复用同一份扫描索引。
-- **零配置扫描**：注册层不需要 `@AnnotationConfig`。ScannerLib 扫描所有已加载模组并建立全局索引，AnnoLib 查询 `@Register` 结果。
-- **自定义注解可声明**：用 `@ScanAnnotations(MyAnnotation.class)` 声明后，ScannerLib 会全局索引该注解，不需要每个模组重复写扫描代码。
+- **注解驱动注册**：在静态字段或类上写 `@Register`，自动注册到对应模组的命名空间。
 - **正确的命名空间**：每个条目默认注册到**它所属模组**的命名空间下，不会出现所有物品都跑到 `annolib:` 的问题。
 - **字段 + 类两种写法**：
   - 静态字段：完整控制构造函数、`Item.Properties`、食物、工具等参数（推荐）。
@@ -59,12 +55,6 @@
 | `@PacketHandler` | 类 | 声明网络包处理类 |
 | `@Intercept` | 类 | 拦截 AnnoLib 管理的条目，支持按 mod / id / registry 过滤，提供注册前/后钩子 |
 
-### ScannerLib 注解
-
-| 注解 | 目标 | 作用 |
-| --- | --- | --- |
-| `@ScanAnnotations` | 类 | 向 ScannerLib 声明需要全局索引的注解类型 |
-
 ### 辅助类型
 
 | 类型 | 作用 |
@@ -86,11 +76,9 @@
 
 ```
 anno/
-├── annolib/     # NeoForge 注册 lib
-├── testmod/     # 示例模组（字段式、类式、食物、方块、BlockItem、创造栏、自定义扫描注解）
+├── annolib/     # NeoForge 注册库
+├── testmod/     # 示例模组（字段式、类式、食物、方块、BlockItem、创造栏等）
 └── README.md
-
-../scannerlib/   # 独立的跨加载器扫描库工程
 ```
 
 ## 构建
@@ -110,14 +98,9 @@ gradlew.bat :testmod:runClient
 
 ### 1. 获取依赖
 
-ScannerLib 是独立工程，先发布它：
+先发布 AnnoLib 到本地 Maven：
 
 ```bash
-cd ../scannerlib
-gradlew.bat :api:publishToMavenLocal
-gradlew.bat :neoforge:publishToMavenLocal
-
-cd ../anno
 gradlew.bat :annolib:publishToMavenLocal
 ```
 
@@ -127,20 +110,11 @@ gradlew.bat :annolib:publishToMavenLocal
 repositories {
     mavenLocal()
     // 或者使用仓库生成的本地 maven：
-    // maven { url = uri("path/to/scannerlib/api/repo") }
-    // maven { url = uri("path/to/scannerlib/neoforge/repo") }
     // maven { url = uri("path/to/anno/annolib/repo") }
 }
 
 dependencies {
-    // 注册功能
     implementation "io.anno:annolib:1.2.0"
-
-    // NeoForge 运行时需要 ScannerLib 的 NeoForge 实现
-    implementation "io.scannerlib:scannerlib-neoforge:1.1.0"
-
-    // 如果直接使用 @ScanAnnotations / AnnotationScan，再加：
-    // compileOnly "io.scannerlib:scannerlib-api:1.1.0"
 }
 ```
 
@@ -149,13 +123,11 @@ dependencies {
 ```groovy
 dependencies {
     compileOnly project(':annolib')
-    compileOnly "io.scannerlib:scannerlib-api:${scannerlib_version}"
     localRuntime project(':annolib')
-    localRuntime "io.scannerlib:scannerlib-neoforge:${scannerlib_version}"
 }
 ```
 
-> **运行时需要同时安装 `scannerlib-neoforge` 和 `annolib` 两个 jar。** ScannerLib 是独立底层库，不是 AnnoLib 的子模块。
+> `annolib` 的 `neoforge.mods.toml` 已声明运行时依赖；缺失时 NeoForge 会在启动日志中提示。
 
 ### 2. 声明运行时依赖
 
@@ -170,20 +142,9 @@ ordering = "AFTER"
 side = "BOTH"
 ```
 
-`annolib` 自己会要求 `scannerlib`，所以两个 jar 都要在 `mods/` 里。如果使用方直接声明了 `@ScanAnnotations` 或调用 `AnnotationScan`，再额外加：
-
-```toml
-[[dependencies.你的modid]]
-modId = "scannerlib"
-type = "required"
-versionRange = "[1.1.0,)"
-ordering = "AFTER"
-side = "BOTH"
-```
-
 ### 3. 开始使用
 
-不需要在模组主类里写任何初始化代码，也不需要 `@AnnotationConfig`。直接写条目即可：
+不需要在模组主类里写任何初始化代码。直接写条目即可：
 
 ```java
 public final class ModItems {
@@ -193,49 +154,7 @@ public final class ModItems {
 }
 ```
 
-ScannerLib 会在启动时扫描所有模组，AnnoLib 查询 `@Register` 结果，并在 `RegisterEvent` 中注册为 `你的modid:ruby`。
-
-## ScannerLib（独立扫描库）
-
-> ScannerLib 的完整文档见 [`../scannerlib/README.md`](../scannerlib/README.md)。ScannerLib 是独立的 NeoForge/Fabric 扫描库，不属于 AnnoLib。
-
-ScannerLib 不包含任何注册逻辑。任何模组都可以声明自己的注解：
-
-```java
-@Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.FIELD)
-public @interface MyEntry {
-    String value();
-}
-
-// 放在任意类上；ScannerLib 会全局扫描所有模组中的 @MyEntry
-@ScanAnnotations(MyEntry.class)
-public final class MyScanConfig {
-}
-```
-
-查询：
-
-```java
-AnnotationIndex index = AnnotationScan.index();
-
-for (AnnotationHit hit : index.find(MyEntry.class, ElementType.FIELD)) {
-    String owner = hit.ownerModId();       // 来源模组
-    String className = hit.className();
-    String fieldName = hit.memberName();
-
-    String raw = hit.string("value");      // 只包含显式写出的值
-    MyEntry anno = hit.readAnnotation(MyEntry.class); // 带注解默认值
-}
-
-// 只看某个模组
-index.find(MyEntry.class, "testmod");
-```
-
-- `AnnotationScan.index()` 第一次调用时扫描，之后使用缓存。
-- `AnnotationHit.readAnnotation(...)` 支持 TYPE / FIELD / METHOD / CONSTRUCTOR。
-- 原始值不包含注解默认值；需要默认值时用 `readAnnotation(...)`。
-- 扫描是全局的，结果通过 `ownerModId` 区分来源。
+AnnoLib 会在启动时处理 `@Register` 条目，并在 `RegisterEvent` 中注册为 `你的modid:ruby`。
 
 ## 注解说明
 
@@ -724,7 +643,7 @@ RubySword sword = AnnoLib.get(RubySword.class);
 // 取方块自动生成的 BlockItem
 Item blockItem = AnnoLib.getBlockItem(ModBlocks.RUBY_BLOCK);
 
-// 取所有扫描结果（主要给 datagen/调试用）
+// 取所有条目（主要给 datagen/调试用）
 AnnoLib.allEntries();
 AnnoLib.allTabs();
 ```
@@ -742,10 +661,6 @@ AnnoLib.allTabs();
 - 字段式条目把 `@Translation` / `@Model` 写在字段上；写在持有类上不会应用到字段条目。
 - 一个 jar 推荐只包含一个 mod。一个 jar 多个 mod 时，注解条目会归到第一个 mod 的命名空间；可以用 `@Register(namespace = "...")` 覆盖。
 - `namespace` 覆盖会改变条目的注册命名空间，也会改变 datagen 生成的资源命名空间；`runData` 只会为对应命名空间的模组生成资源。
-- `scannerlib` 和 `annolib` 是两个独立 mod，运行时需要同时安装；`annolib` 会在 `neoforge.mods.toml` 中要求 `scannerlib`。
-- `@ScanAnnotations` 默认全局扫描；结果通过 `AnnotationHit.ownerModId()` 区分来源。
-- 原始值只包含源码中显式写出的值；需要注解默认值时使用 `readAnnotation(...)`。使用 `readAnnotation` 的注解必须是 `RetentionPolicy.RUNTIME`。
-- 方法/构造器的原始值可以扫描；`readAnnotation` 也支持，但注册层目前只使用 TYPE/FIELD。
 - 当前版本聚焦注册、datagen、注解网络包、命令/按键和配置，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型。
 - 刷怪蛋只自动注册物品、语言和模型；实体属性、生成规则和渲染器仍需模组自己注册。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
@@ -773,7 +688,6 @@ AnnoLib.allTabs();
 - 楼梯 / 台阶 / 栅栏模型生成（`ruby_stairs` / `ruby_slab` / `ruby_fence`）
 - 自定义创造栏
 - `runData` 数据生成
-- ScannerLib 自定义注解：`@TestEntry` + `@ScanAnnotations(TestEntry.class)`，验证全局扫描、owner 过滤、原始值和默认值
 - 注解网络包：客户端登录发送 `TestRequestPacket`，服务端回复 `TestResponsePacket`
 
 ## 验证状态
@@ -795,8 +709,7 @@ AnnoLib.allTabs();
 - `testmod` 自动注册刷怪蛋 `testmod:ruby_cow_spawn_egg`，刷怪蛋模型和 lang 由 datagen 生成
 - `PacketCodecsTest` 验证 record 自动 codec 的编码/解码
 - `PacketHandlerInvokerTest` 验证 handler 懒加载和调用
-- ScannerLib 日志确认索引 9 种注解、21 个使用点，来自 3 个模组
-- `testmod` 自定义注解验证：默认值 `default` 和显式值 `explicit-value` 均能通过 `readAnnotation` 读取
+- 注解网络包：客户端登录发送 `TestRequestPacket`，服务端回复 `TestResponsePacket`
 - 客户端/服务端网络回环需要在 `runClient` 连接服务器后手动验证
 
 ## 许可
