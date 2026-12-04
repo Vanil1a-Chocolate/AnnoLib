@@ -7,18 +7,25 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.FireBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
 
 /**
@@ -98,6 +105,47 @@ public final class TestAudit {
                 .anyMatch(entry -> entry.attribute().is(Attributes.ATTACK_DAMAGE)
                         && entry.modifier().amount() == 2.0D
                         && entry.slot() == EquipmentSlotGroup.MAINHAND));
+
+        FakePlayer fakePlayer = FakePlayerFactory.getMinecraft(server.overworld());
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, sword);
+
+        boolean useIntercepted;
+        try {
+            useIntercepted = sword.use(server.overworld(), fakePlayer, InteractionHand.MAIN_HAND)
+                    .getResult().consumesAction() && TestMixinItemBehavior.useCalled;
+        } catch (Throwable throwable) {
+            LOGGER.error("[test-audit] Item.use mixin failed", throwable);
+            useIntercepted = false;
+        }
+        check("mixin.item_use", useIntercepted);
+
+        boolean passThrough;
+        try {
+            ItemStack stick = new ItemStack(Items.STICK);
+            fakePlayer.setItemInHand(InteractionHand.MAIN_HAND, stick);
+            passThrough = stick.use(server.overworld(), fakePlayer, InteractionHand.MAIN_HAND)
+                    .getResult() == InteractionResult.PASS
+                    && TestMixinPassThroughBehavior.called;
+        } catch (Throwable throwable) {
+            LOGGER.error("[test-audit] Item.use pass-through failed", throwable);
+            passThrough = false;
+        }
+        check("mixin.pass_through", passThrough);
+
+        boolean useOnIntercepted;
+        try {
+            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(fakePlayer.blockPosition()),
+                    net.minecraft.core.Direction.UP, fakePlayer.blockPosition(), false);
+            UseOnContext useOnContext = new UseOnContext(server.overworld(), fakePlayer,
+                    InteractionHand.MAIN_HAND, sword, hit);
+            useOnIntercepted = sword.useOn(useOnContext).consumesAction()
+                    && TestMixinItemBehavior.useOnCalled;
+        } catch (Throwable throwable) {
+            LOGGER.error("[test-audit] Item.useOn mixin failed", throwable);
+            useOnIntercepted = false;
+        }
+        check("mixin.item_use_on", useOnIntercepted);
 
         LOGGER.info("[test-audit] {} passed, {} failed", passed, failed);
         if (failed > 0) {

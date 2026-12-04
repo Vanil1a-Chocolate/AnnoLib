@@ -11,4 +11,5 @@ plugins {
 
 include 'api'
 include 'annolib'
+include 'annolib-mixin'
 include 'testmod'

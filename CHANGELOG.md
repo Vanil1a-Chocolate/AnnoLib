@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Optional Mixin module
+
+- Added `annolib-mixin` with `@MixinItemBehavior`
+- Added `ItemUseHandler` for `Item.use`
+- Added `ItemUseOnHandler` for `Item.useOn`
+- Supports mod/item/tag filters and priorities
+- Returns `null` to continue original behavior, or a result to cancel it
+- No registry object replacement
+
+### Testing
+
+- Server `TestAudit` now covers 29 checks, including `Item.use`, `Item.useOn`, and pass-through behavior
+
 ## 1.2.0
 
 ### 结构

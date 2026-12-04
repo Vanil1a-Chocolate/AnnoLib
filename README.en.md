@@ -28,6 +28,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 - **Packets**: `@Packet` / `@PacketHandler` provide annotation-driven payload registration and codecs.
 - **Stable interception**: `@Intercept` adds before/after hooks to AnnoLib-managed entries; `@Register(factory = ...)` supports safe wrapping.
 - **Item attributes/components**: `@ItemAttributes` and `@ItemComponents` modify vanilla or modded items through NeoForge events.
+- **Optional Mixin behaviors**: `annolib-mixin` adds `@MixinItemBehavior` interception for `Item.use` / `Item.useOn` on any item.
 - **Startup validation**: duplicate ids, invalid ids, non-static fields, null fields, missing constructors, and unknown registries fail with clear errors.
 
 ## Annotation overview
@@ -55,6 +56,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `@Intercept` | class | Intercept AnnoLib-managed entries with mod/id/registry filters and before/after hooks |
 | `@ItemAttributes` | class | Add attribute modifiers to any item through `ItemAttributeModifierEvent` |
 | `@ItemComponents` | class | Modify default data components of any item through `ModifyDefaultComponentsEvent` |
+| `@MixinItemBehavior` | class | Optional Mixin module; intercept `Item.use` / `Item.useOn` on any item |
 
 ### Helper types
 
@@ -70,6 +72,9 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `EntryFactory` | Factory interface for `@Register(factory = ...)` |
 | `EntryFactoryContext` | Factory context: mod, id, registry, declared type |
 | `ItemComponentsHandler` | Component modifier callback for `@ItemComponents` |
+| `ItemUseHandler` | `Item.use` callback for `@MixinItemBehavior` |
+| `ItemUseOnHandler` | `Item.useOn` callback for `@MixinItemBehavior` |
+| `MixinUseContext` | Context for Mixin `Item.use` |
 | `AnnoPackets` | Runtime packet sending helpers; included in the `annolib` implementation jar, not in `annolib-api` |
 
 > Most datagen annotations (`@Translation`, `@Model`, `@Tag`, `@ShapedRecipe` / `@ShapelessRecipe`) must be placed on the same field or class as `@Register`.
@@ -80,6 +85,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 anno/
 ├── api/         # annolib-api: annotations and public API; not a mod
 ├── annolib/     # NeoForge implementation and mod jar; embeds the API classes
+├── annolib-mixin/ # optional Mixin behavior extension
 ├── testmod/     # example mod
 ├── README.md
 └── README.en.md
@@ -105,6 +111,8 @@ Release artifacts:
 ```text
 annolib/build/libs/annolib-1.2.0.jar          # NeoForge mod; contains the API classes
 annolib/build/libs/annolib-1.2.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.2.0.jar # optional Mixin behavior extension
+annolib-mixin/build/libs/annolib-mixin-1.2.0-sources.jar
 api/build/libs/annolib-api-1.2.0.jar          # optional compile-time API artifact
 api/build/libs/annolib-api-1.2.0-sources.jar
 ```
@@ -114,7 +122,8 @@ Only these jars are needed at runtime:
 ```text
 mods/
 ├── annolib-1.2.0.jar
-└── scannerlib-neoforge-1.1.0.jar
+├── scannerlib-neoforge-1.1.0.jar
+└── annolib-mixin-1.2.0.jar   # optional; only for Mixin behavior support
 ```
 
 `annolib` declares `scannerlib >= 1.1.0` in `neoforge.mods.toml`. ScannerLib is not embedded in the AnnoLib jar.
@@ -303,6 +312,29 @@ context.field();        // whether this is a field entry
 context.source();       // source location
 context.value();        // current object; afterRegister sees the registered object
 ```
+
+### `@MixinItemBehavior`
+
+`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.2.0.jar` only if you need it.
+
+```java
+@MixinItemBehavior(items = "minecraft:diamond_sword")
+public final class DiamondSwordBehavior implements ItemUseHandler {
+    @Override
+    public InteractionResultHolder<ItemStack> use(MixinUseContext context) {
+        // null means: continue vanilla/mod behavior
+        return null;
+    }
+}
+```
+
+- `mods` / `items` / `tags` filter matching items; `items` accepts a trailing `*` wildcard.
+- Higher `priority` values run first.
+- Implement `ItemUseHandler` for `Item.use`; implement `ItemUseOnHandler` for `Item.useOn`.
+- Return `null` to continue; return a result to cancel the original method.
+- It intercepts behavior without replacing the `Item` object.
+- Only `Item.use` and `Item.useOn` are supported in this first version. There is no global registry replacement.
+- The module depends on `annolib` and `scannerlib`; do not install it if you do not need Mixin behavior.
 
 ### `@Translation`
 
@@ -758,7 +790,7 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 - Field entries load and initialize their owning class during registration. Do not access unavailable registries from field initializers.
 - Field values must be the final registered object (for example `Item` or `Block`); `DeferredHolder` / `DeferredItem` wrappers are not supported.
 - `@Register(factory = ...)` fields must be empty and non-final; the factory constructs the final object exactly once.
-- `@Intercept` only applies to AnnoLib-managed `@Register` entries. Vanilla/third-party registrations require NeoForge events or an optional Mixin extension; no global Mixin interception is included.
+- `@Intercept` only applies to AnnoLib-managed `@Register` entries. The optional `annolib-mixin` module provides method-level `Item.use` / `Item.useOn` interception; it does not replace registry objects.
 - Class entries need a **no-arg constructor** and must be instantiable; put `@Translation` / `@Model` on the class.
 - Field entries put `@Translation` / `@Model` on the field; annotations on the containing class do not apply to field entries.
 - One jar should contain one mod. With multiple mods in one jar, entries belong to the first mod's namespace; override with `@Register(namespace = "...")`.
@@ -786,6 +818,7 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 - Fuel/compost data maps (`ruby` / `ruby_apple`) and block flammability (`ruby_fence`)
 - `@ItemAttributes` adding attack damage to a vanilla diamond sword
 - `@ItemComponents` changing the vanilla apple stack size
+- `annolib-mixin` intercepting `Item.use` / `Item.useOn` on a diamond sword
 - `@Tag(targets = ...)` adding vanilla diamond/emerald to `c:gems`
 - `/ruby` command and `key.testmod.ruby` key mapping
 - `testmod-common.toml` config (`ruby.enabled` / `ruby.damage_bonus`)
@@ -802,8 +835,8 @@ Verified on the development machine:
 - `gradlew.bat build` succeeds
 - `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless recipes, and fuel/compost data maps
 - `testmod/validate-datagen.ps1` checks 56 generated files and contents; all pass
-- Server `TestAudit` checks 26 registration/tag/recipe/data-map/attribute/component/command/config items; 26/26 pass
-- A locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; `TestAudit` 26/26
+- Server `TestAudit` checks 29 registration/tag/recipe/data-map/attribute/component/command/config/Mixin items; 29/29 pass
+- A locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
 - Client `TestClientAudit` checks 8 key mapping/creative tab/resource/lang/config items; 8/8 pass
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
@@ -855,6 +888,7 @@ gradlew.bat :testmod:runClient
 | `@Intercept` | before/after hooks execute; factory field matches registry object |
 | `@ItemAttributes` | vanilla diamond sword has a +2 attack damage modifier |
 | `@ItemComponents` | vanilla apple max stack is 16 |
+| `@MixinItemBehavior` | `Item.use` / `Item.useOn` are intercepted for a diamond sword, and `null` passes through correctly |
 
 ## License
 

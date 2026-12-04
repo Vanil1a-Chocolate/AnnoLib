@@ -46,9 +46,11 @@ configurations {
 dependencies {
     compileOnly project(':api')
     compileOnly project(':annolib')
+    compileOnly project(':annolib-mixin')
     compileOnly "io.scannerlib:scannerlib-api:${scannerlib_version}"
     localRuntime project(':api')
     localRuntime project(':annolib')
+    localRuntime project(':annolib-mixin')
     localRuntime "io.scannerlib:scannerlib-neoforge:${scannerlib_version}"
     implementation "net.neoforged:neoforge:${neo_version}"
 }
