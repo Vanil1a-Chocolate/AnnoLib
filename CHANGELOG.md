@@ -1,29 +1,38 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
-### Optional Mixin module
+### 可选 Mixin 模块
 
-- Added `annolib-mixin` with `@MixinItemBehavior`
-- Added `ItemUseHandler` for `Item.use`
-- Added `ItemUseOnHandler` for `Item.useOn`
-- Supports mod/item/tag filters and priorities
-- Returns `null` to continue original behavior, or a result to cancel it
-- No registry object replacement
+- 新增 `annolib-mixin` 和 `@MixinItemBehavior`
+- 新增 `ItemUseHandler`（`Item.use`）和 `ItemUseOnHandler`（`Item.useOn`）
+- 支持 `mods` / `items` / `tags` 过滤和 `priority`
+- 返回 `null` 继续原逻辑，返回结果取消原逻辑
+- 只拦截方法行为，不替换注册对象
 
-### Item tooltips and weapon example
+### 物品描述与武器示例
 
-- Added `@ItemTooltip` and `ItemTooltipHandler`
-- Tooltip handlers support `mods` / `items` / `tags` filters and priorities
-- Uses `ItemTooltipEvent`; no Mixin required
-- Added the `testmod:mana` example attribute
-- `@ItemAttributes` now applies +2 attack damage and +10 mana to `#minecraft:swords`
-- The client tooltip shows the matching mana value
+- 新增 `@ItemTooltip` 和 `ItemTooltipHandler`
+- 基于 `ItemTooltipEvent`，不需要 Mixin
+- 支持 `mods` / `items` / `tags` 过滤和 `priority`
+- 测试模组新增 `testmod:mana` 自定义属性
+- `@ItemAttributes` 给 `#minecraft:swords` 加 +2 攻击力和 +10 魔力
+- 客户端 tooltip 动态显示魔力值
 
-### Testing
+### 测试
 
-- Server `TestAudit` now covers 31 checks, including tag-based attributes and mana
-- Client `TestClientAudit` now covers 9 checks, including the weapon tooltip
+- 服务端 `TestAudit`：31 项，31/31 通过
+- 客户端 `TestClientAudit`：9 项，9/9 通过
+- `testmod/validate-datagen.ps1`：56 项生成文件检查通过
+- `annolib:test` 单元测试通过
+
+### 安装要求
+
+- Minecraft 1.21.1
+- NeoForge 21.1.222+
+- Java 21
+- 运行时安装 `annolib-1.3.0.jar` 和 `scannerlib-neoforge-1.1.0.jar`
+- 可选安装 `annolib-mixin-1.3.0.jar`
 
 ## 1.2.0
 

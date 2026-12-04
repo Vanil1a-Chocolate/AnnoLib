@@ -115,21 +115,21 @@ gradlew.bat :testmod:runClient
 发布产物：
 
 ```text
-annolib/build/libs/annolib-1.2.0.jar          # NeoForge mod，内含 API
-annolib/build/libs/annolib-1.2.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.2.0.jar # 可选：Mixin 行为扩展
-annolib-mixin/build/libs/annolib-mixin-1.2.0-sources.jar
-api/build/libs/annolib-api-1.2.0.jar          # 可选：只编译 API 时使用
-api/build/libs/annolib-api-1.2.0-sources.jar
+annolib/build/libs/annolib-1.3.0.jar          # NeoForge mod，内含 API
+annolib/build/libs/annolib-1.3.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.3.0.jar # 可选：Mixin 行为扩展
+annolib-mixin/build/libs/annolib-mixin-1.3.0-sources.jar
+api/build/libs/annolib-api-1.3.0.jar          # 可选：只编译 API 时使用
+api/build/libs/annolib-api-1.3.0-sources.jar
 ```
 
 运行时只需要安装：
 
 ```text
 mods/
-├── annolib-1.2.0.jar
+├── annolib-1.3.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.2.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
+└── annolib-mixin-1.3.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
 ```
 
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
@@ -160,7 +160,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.2.0"
+    implementation "io.anno:annolib:1.3.0"
 }
 ```
 
@@ -168,7 +168,7 @@ dependencies {
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.2.0"
+    compileOnly "io.anno:annolib-api:1.3.0"
 }
 ```
 
@@ -193,7 +193,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.2.0,)"
+versionRange = "[1.3.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -319,7 +319,7 @@ context.value();        // 当前对象；afterRegister 时是已注册对象
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.2.0.jar` 时才生效。
+`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.3.0.jar` 时才生效。
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -840,7 +840,7 @@ AnnoLib.allTabs();
 - 字段式条目把 `@Translation` / `@Model` 写在字段上；写在持有类上不会应用到字段条目。
 - 一个 jar 推荐只包含一个 mod。一个 jar 多个 mod 时，注解条目会归到第一个 mod 的命名空间；可以用 `@Register(namespace = "...")` 覆盖。
 - `namespace` 覆盖会改变条目的注册命名空间，也会改变 datagen 生成的资源命名空间；`runData` 只会为对应命名空间的模组生成资源。
-- 当前版本聚焦注册、datagen、注解网络包、命令/按键和配置，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型。
+- 当前版本聚焦注册、datagen、注解网络包、命令/按键、配置、物品属性/组件/描述和可选 Mixin 行为，不包含：熔炉/切石机等特殊配方、实体属性、刷怪规则、客户端渲染类型。
 - 刷怪蛋只自动注册物品、语言和模型；实体属性、生成规则和渲染器仍需模组自己注册。
 - Tag 目前支持 `ITEM` / `BLOCK` 两种类型。
 - 合成配方目前支持 shaped / shapeless，分类固定为 `MISC`。
@@ -880,7 +880,7 @@ AnnoLib.allTabs();
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
 - `testmod/validate-datagen.ps1` 检查 56 项生成文件和内容，全部通过
 - 服务端 `TestAudit` 检查 31 项注册、tag、配方、数据映射、属性、组件、描述、命令、配置和 Mixin 行为，31/31 通过
-- 使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
+- 1.2.0 发布验证：使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
 - 客户端 `TestClientAudit` 检查 9 项按键、创造栏、资源、lang、配置和 tooltip，9/9 通过
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性

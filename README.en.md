@@ -111,21 +111,21 @@ gradlew.bat :testmod:runClient
 Release artifacts:
 
 ```text
-annolib/build/libs/annolib-1.2.0.jar          # NeoForge mod; contains the API classes
-annolib/build/libs/annolib-1.2.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.2.0.jar # optional Mixin behavior extension
-annolib-mixin/build/libs/annolib-mixin-1.2.0-sources.jar
-api/build/libs/annolib-api-1.2.0.jar          # optional compile-time API artifact
-api/build/libs/annolib-api-1.2.0-sources.jar
+annolib/build/libs/annolib-1.3.0.jar          # NeoForge mod; contains the API classes
+annolib/build/libs/annolib-1.3.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.3.0.jar # optional Mixin behavior extension
+annolib-mixin/build/libs/annolib-mixin-1.3.0-sources.jar
+api/build/libs/annolib-api-1.3.0.jar          # optional compile-time API artifact
+api/build/libs/annolib-api-1.3.0-sources.jar
 ```
 
 Only these jars are needed at runtime:
 
 ```text
 mods/
-├── annolib-1.2.0.jar
+├── annolib-1.3.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.2.0.jar   # optional; only for Mixin behavior support
+└── annolib-mixin-1.3.0.jar   # optional; only for Mixin behavior support
 ```
 
 `annolib` declares `scannerlib >= 1.1.0` in `neoforge.mods.toml`. ScannerLib is not embedded in the AnnoLib jar.
@@ -156,7 +156,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.2.0"
+    implementation "io.anno:annolib:1.3.0"
 }
 ```
 
@@ -164,7 +164,7 @@ For libraries that only need the API surface:
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.2.0"
+    compileOnly "io.anno:annolib-api:1.3.0"
 }
 ```
 
@@ -191,7 +191,7 @@ In your `src/main/resources/META-INF/neoforge.mods.toml`:
 [[dependencies.your_mod_id]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.2.0,)"
+versionRange = "[1.3.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -317,7 +317,7 @@ context.value();        // current object; afterRegister sees the registered obj
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.2.0.jar` only if you need it.
+`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.3.0.jar` only if you need it.
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -838,7 +838,7 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 - Field entries put `@Translation` / `@Model` on the field; annotations on the containing class do not apply to field entries.
 - One jar should contain one mod. With multiple mods in one jar, entries belong to the first mod's namespace; override with `@Register(namespace = "...")`.
 - A `namespace` override changes both registration and generated resource namespaces; `runData` only generates resources for the matching namespace.
-- The current release focuses on registration, datagen, annotation packets, commands/keys, and configs. It does not include special recipes (furnace/stonecutter), entity attributes, spawn rules, or client render types.
+- The current release focuses on registration, datagen, annotation packets, commands/keys, configs, item attributes/components/tooltips, and optional Mixin behaviors. It does not include special recipes (furnace/stonecutter), entity attributes, spawn rules, or client render types.
 - Spawn eggs only register the item, language keys, and model; entity attributes, spawn rules, and renderers are the mod's responsibility.
 - Tags currently support `ITEM` / `BLOCK`.
 - Recipes currently support shaped/shapeless and always use `MISC`.
@@ -878,7 +878,7 @@ Verified on the development machine:
 - `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless recipes, and fuel/compost data maps
 - `testmod/validate-datagen.ps1` checks 56 generated files and contents; all pass
 - Server `TestAudit` checks 31 registration/tag/recipe/data-map/attribute/component/tooltip/command/config/Mixin items; 31/31 pass
-- A locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
+- 1.2.0 release validation: a locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
 - Client `TestClientAudit` checks 9 key mapping/creative tab/resource/lang/config/tooltip items; 9/9 pass
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
