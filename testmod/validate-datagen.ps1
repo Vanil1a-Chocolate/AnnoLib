@@ -51,8 +51,16 @@ $files = @(
     'assets/testmod/models/block/ruby_fence_inventory.json',
     'data/testmod/recipe/ruby.json',
     'data/testmod/recipe/ruby_block.json',
+    'data/testmod/recipe/redstone_from_ruby_smelting.json',
+    'data/testmod/recipe/apple_from_ruby_apple_smoking.json',
+    'data/testmod/recipe/ruby_slab_from_ruby_block_stonecutting.json',
+    'data/testmod/recipe/ruby_stairs_from_ruby_block_stonecutting.json',
     'data/testmod/advancement/recipes/misc/ruby.json',
     'data/testmod/advancement/recipes/misc/ruby_block.json',
+    'data/testmod/advancement/recipes/misc/redstone_from_ruby_smelting.json',
+    'data/testmod/advancement/recipes/misc/apple_from_ruby_apple_smoking.json',
+    'data/testmod/advancement/recipes/misc/ruby_slab_from_ruby_block_stonecutting.json',
+    'data/testmod/advancement/recipes/misc/ruby_stairs_from_ruby_block_stonecutting.json',
     'data/c/tags/item/gems/ruby.json',
     'data/c/tags/item/storage_blocks/ruby.json',
     'data/c/tags/block/storage_blocks/ruby.json',
@@ -80,6 +88,8 @@ Check 'lang:en stairs/slab/fence' (
     $en.'block.testmod.ruby_fence' -eq 'Ruby Fence')
 Check 'lang:zh item.ruby' ($zh.'item.testmod.ruby' -eq '红宝石')
 Check 'lang:ja item.ruby' ($ja.'item.testmod.ruby' -eq 'ルビー')
+Check 'lang:en tooltip mana' ($en.'tooltip.testmod.mana' -eq 'Mana')
+Check 'lang:zh tooltip weapon' ($zh.'tooltip.testmod.weapon' -eq 'AnnoLib 武器')
 
 $stairs = ReadJson 'assets/testmod/blockstates/ruby_stairs.json'
 $slab = ReadJson 'assets/testmod/blockstates/ruby_slab.json'
@@ -99,8 +109,29 @@ Check 'item model:spawn egg parent' ($eggItem.parent -eq 'minecraft:item/templat
 
 $shaped = ReadJson 'data/testmod/recipe/ruby_block.json'
 $shapeless = ReadJson 'data/testmod/recipe/ruby.json'
+$smelting = ReadJson 'data/testmod/recipe/redstone_from_ruby_smelting.json'
+$smoking = ReadJson 'data/testmod/recipe/apple_from_ruby_apple_smoking.json'
+$stonecuttingSlab = ReadJson 'data/testmod/recipe/ruby_slab_from_ruby_block_stonecutting.json'
+$stonecuttingStairs = ReadJson 'data/testmod/recipe/ruby_stairs_from_ruby_block_stonecutting.json'
 Check 'recipe:shapeless' ($shapeless.type -eq 'minecraft:crafting_shapeless' -and $shapeless.result.count -eq 9)
 Check 'recipe:shaped' ($shaped.type -eq 'minecraft:crafting_shaped' -and ($shaped.pattern -join '') -eq '#########')
+Check 'recipe:smelting' (
+    $smelting.type -eq 'minecraft:smelting' -and
+    $smelting.cookingtime -eq 200 -and
+    $smelting.experience -eq 0.7 -and
+    $smelting.result.id -eq 'minecraft:redstone')
+Check 'recipe:smoking' (
+    $smoking.type -eq 'minecraft:smoking' -and
+    $smoking.cookingtime -eq 100 -and
+    $smoking.experience -eq 0.35 -and
+    $smoking.result.id -eq 'minecraft:apple')
+Check 'recipe:stonecutting slab' (
+    $stonecuttingSlab.type -eq 'minecraft:stonecutting' -and
+    $stonecuttingSlab.result.id -eq 'testmod:ruby_slab' -and
+    $stonecuttingSlab.result.count -eq 2)
+Check 'recipe:stonecutting stairs' (
+    $stonecuttingStairs.type -eq 'minecraft:stonecutting' -and
+    $stonecuttingStairs.result.id -eq 'testmod:ruby_stairs')
 
 $gems = ReadJson 'data/c/tags/item/gems.json'
 Check 'tag:gems targets' (($gems.values -contains 'minecraft:diamond') -and ($gems.values -contains 'minecraft:emerald'))

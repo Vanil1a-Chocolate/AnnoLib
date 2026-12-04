@@ -11,5 +11,7 @@
   "item.testmod.ruby_sword": "Ruby Sword (class)",
   "item.testmod.ruby_sword_field": "Ruby Sword (field)",
   "item.testmod.ruby_wrapped": "Wrapped Ruby",
-  "itemGroup.testmod.main": "Test Mod"
+  "itemGroup.testmod.main": "Test Mod",
+  "tooltip.testmod.mana": "Mana",
+  "tooltip.testmod.weapon": "AnnoLib Weapon"
 }

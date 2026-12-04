@@ -9,8 +9,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -59,6 +62,22 @@ public final class TestAudit {
         check("spawn_egg.item", egg != null && egg != Items.AIR && egg instanceof DeferredSpawnEggItem);
         check("spawn_egg.entity", BuiltInRegistries.ENTITY_TYPE.containsKey(id("ruby_cow")));
 
+        boolean entityAttributes;
+        try {
+            EntityType<?> rubyCowType = BuiltInRegistries.ENTITY_TYPE.get(id("ruby_cow"));
+            if (rubyCowType == null) {
+                entityAttributes = false;
+            } else {
+                @SuppressWarnings("unchecked")
+                EntityType<? extends LivingEntity> livingType = (EntityType<? extends LivingEntity>) rubyCowType;
+                entityAttributes = DefaultAttributes.getSupplier(livingType).getValue(Attributes.MAX_HEALTH) == 30.0D;
+            }
+        } catch (Throwable throwable) {
+            LOGGER.error("[test-audit] entity attributes check failed", throwable);
+            entityAttributes = false;
+        }
+        check("entity_attributes", entityAttributes);
+
         ItemStack ruby = new ItemStack(ModItems.RUBY);
         check("tag.item", ruby.is(TagKey.create(Registries.ITEM, tag("c:gems/ruby"))));
         check("tag.block_item", new ItemStack(ModBlocks.RUBY_BLOCK).is(
@@ -77,6 +96,15 @@ public final class TestAudit {
                 .orElse(false));
         check("recipe.shapeless", server.getRecipeManager().byKey(id("ruby"))
                 .map(holder -> holder.value() instanceof ShapelessRecipe)
+                .orElse(false));
+        check("recipe.smelting", server.getRecipeManager().byKey(id("redstone_from_ruby_smelting"))
+                .map(holder -> holder.value().getType() == RecipeType.SMELTING)
+                .orElse(false));
+        check("recipe.smoking", server.getRecipeManager().byKey(id("apple_from_ruby_apple_smoking"))
+                .map(holder -> holder.value().getType() == RecipeType.SMOKING)
+                .orElse(false));
+        check("recipe.stonecutting", server.getRecipeManager().byKey(id("ruby_slab_from_ruby_block_stonecutting"))
+                .map(holder -> holder.value().getType() == RecipeType.STONECUTTING)
                 .orElse(false));
 
         check("data_map.fuel", ruby.getBurnTime(RecipeType.SMELTING) == 1600);

@@ -69,6 +69,10 @@ public final class TestClientAudit {
         List<Component> tooltip = new ItemStack(Items.DIAMOND_SWORD).getTooltipLines(
                 Item.TooltipContext.EMPTY, null, TooltipFlag.Default.NORMAL);
         check("item_tooltip", tooltip.stream().anyMatch(line -> line.getString().contains("+10")));
+        check("item_tooltip.lang", tooltip.stream().anyMatch(line -> {
+            String text = line.getString();
+            return text.contains("Mana") || text.contains("魔力");
+        }));
 
         LOGGER.info("[test-audit-client] {} passed, {} failed", passed, failed);
         if (failed > 0) {

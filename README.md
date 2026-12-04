@@ -20,11 +20,11 @@
   - 类注解：保留旧项目那种“无参构造 + 自动实例化”的写法。
 - **自动推断注册表**：根据字段类型或类继承链判断是 `Item`、`Block`、`EntityType` 等；也支持自定义注册表。
 - **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
-- **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言。
+- **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言；`@Lang` 为任意 translation key 生成语言，不要求 `@Register`。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、楼梯/台阶/栅栏模型、BlockItem 模型。
-- **刷怪蛋生成**：`@SpawnEgg` 为实体自动注册刷怪蛋物品，生成语言、物品模型和创造栏条目。
+- **刷怪蛋与实体属性**：`@SpawnEgg` 为实体自动注册刷怪蛋物品；`@EntityAttributes` 注册实体默认属性。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
-- **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方和进度。
+- **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方；`@CookingRecipe` / `@StonecuttingRecipe` 生成烹饪和切石机配方及进度。
 - **数据映射**：`@Fuel` / `@Compostable` 生成 NeoForge 燃料/堆肥数据映射；`@Flammable` 设置方块燃烧属性。
 - **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
 - **配置注册**：`@Config` 自动把 `ModConfigSpec` 注册到所属模组的配置容器。
@@ -43,11 +43,15 @@
 | --- | --- | --- |
 | `@Register` | 字段 / 类 | 注册条目；自动推断注册表；自动 BlockItem；`factory` 安全包装；`tab` 加入创造栏 |
 | `@Translation` | 字段 / 类 | 生成 `en_us`、`zh_cn` 及其他 locale 的语言键 |
+| `@Lang` | 字段 / 类 | 为任意 translation key 生成语言文件，不要求 `@Register` |
 | `@Model` | 字段 / 类 | 生成物品模型、方块模型和 blockstate；`type` 支持 `CUBE_ALL` / `STAIRS` / `SLAB` / `FENCE` |
 | `@SpawnEgg` | `EntityType` 字段 / 类 | 自动注册刷怪蛋物品，生成颜色、模型、语言和创造栏条目 |
+| `@EntityAttributes` | 类 | 通过 `EntityAttributeCreationEvent` 注册实体默认属性 |
 | `@Tag` | 字段 / 类 | 生成 ITEM / BLOCK tag，支持 `c:` 公共 tag 和 `targets` 给已有条目加 tag |
 | `@ShapedRecipe` | 字段 / 类 | 生成有序合成配方和进度 |
 | `@ShapelessRecipe` | 字段 / 类 | 生成无序合成配方和进度 |
+| `@CookingRecipe` | 字段 / 类 | 生成熔炉/高炉/烟熏炉/营火配方 |
+| `@StonecuttingRecipe` | 字段 / 类 | 生成切石机配方 |
 | `@Fuel` | Item / Block 字段 / 类 | 生成 NeoForge 熔炉燃料数据映射 |
 | `@Compostable` | Item / Block 字段 / 类 | 生成 NeoForge 堆肥数据映射 |
 | `@Flammable` | Block / BlockItem 字段 / 类 | 在 common setup 阶段设置方块的燃烧属性 |
@@ -77,6 +81,7 @@
 | `EntryFactory` | `@Register(factory = ...)` 使用的工厂接口 |
 | `EntryFactoryContext` | 工厂上下文：mod、id、注册表、声明类型 |
 | `ItemComponentsHandler` | `@ItemComponents` 类的组件修改回调接口 |
+| `EntityAttributesHandler` | `@EntityAttributes` 类的默认属性构建接口 |
 | `ItemTooltipHandler` | `@ItemTooltip` 类的描述追加回调接口 |
 | `ItemUseHandler` | `@MixinItemBehavior` 的 `Item.use` 回调接口 |
 | `ItemUseOnHandler` | `@MixinItemBehavior` 的 `Item.useOn` 回调接口 |
@@ -115,21 +120,21 @@ gradlew.bat :testmod:runClient
 发布产物：
 
 ```text
-annolib/build/libs/annolib-1.3.0.jar          # NeoForge mod，内含 API
-annolib/build/libs/annolib-1.3.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.3.0.jar # 可选：Mixin 行为扩展
-annolib-mixin/build/libs/annolib-mixin-1.3.0-sources.jar
-api/build/libs/annolib-api-1.3.0.jar          # 可选：只编译 API 时使用
-api/build/libs/annolib-api-1.3.0-sources.jar
+annolib/build/libs/annolib-1.4.0.jar          # NeoForge mod，内含 API
+annolib/build/libs/annolib-1.4.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.4.0.jar # 可选：Mixin 行为扩展
+annolib-mixin/build/libs/annolib-mixin-1.4.0-sources.jar
+api/build/libs/annolib-api-1.4.0.jar          # 可选：只编译 API 时使用
+api/build/libs/annolib-api-1.4.0-sources.jar
 ```
 
 运行时只需要安装：
 
 ```text
 mods/
-├── annolib-1.3.0.jar
+├── annolib-1.4.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.3.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
+└── annolib-mixin-1.4.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
 ```
 
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
@@ -160,7 +165,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.3.0"
+    implementation "io.anno:annolib:1.4.0"
 }
 ```
 
@@ -168,7 +173,7 @@ dependencies {
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.3.0"
+    compileOnly "io.anno:annolib-api:1.4.0"
 }
 ```
 
@@ -193,7 +198,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.3.0,)"
+versionRange = "[1.4.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -319,7 +324,7 @@ context.value();        // 当前对象；afterRegister 时是已注册对象
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.3.0.jar` 时才生效。
+`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.4.0.jar` 时才生效。
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -355,6 +360,28 @@ public static final Item RUBY_APPLE = ...;
 - `en` 为空时自动从 id 生成，例如 `ruby_sword` → `Ruby Sword`。
 - `zhCn` 为空时不会生成中文键。
 - `value` 支持任意 locale，格式为 `locale=文本`（也支持 `locale:文本`）。
+
+### `@Lang`
+
+给任意 translation key 生成语言文件，不要求 `@Register`：
+
+```java
+@Lang(key = "tooltip.testmod.mana", en = "Mana", zhCn = "魔力")
+public final class WeaponLang {
+}
+
+@Lang(entries = {
+        @Lang.Entry(key = "tooltip.testmod.mana", en = "Mana", zhCn = "魔力"),
+        @Lang.Entry(key = "tooltip.testmod.weapon", en = "AnnoLib Weapon", zhCn = "AnnoLib 武器")
+})
+public final class WeaponLang {
+}
+```
+
+- 支持 `en` / `zhCn` / `other = {"ja_jp=マナ"}`。
+- 不写 `en` 时使用 key 最后一段的可读形式。
+- 同一个 mod 内 key 重复会在启动时报错。
+- 适合 tooltip、命令消息、配置说明和 GUI 文本。
 
 ### `@Model`
 
@@ -412,7 +439,28 @@ public static final EntityType<Cow> RUBY_COW = EntityType.Builder
 - `tab` 可为刷怪蛋指定创造栏；省略时回退到 `@Register(tab = "...")`。刷怪蛋加入创造栏时不会把实体本身加进去。
 - 自动生成刷怪蛋语言键（`<实体名> Spawn Egg` / `<实体名>刷怪蛋`）和父模型为 `minecraft:item/template_spawn_egg` 的物品模型。
 - 刷怪蛋使用 NeoForge 的 `DeferredSpawnEggItem`，实体在物品注册表之前完成注册，因此不需要手写延迟供应商。
-- 实体属性、生成规则、渲染器等仍需模组自己注册；刷怪蛋只负责物品和颜色。例如测试模组注册了 `Cow` 属性，并在客户端注册了 `CowRenderer`。
+- 实体属性、生成规则、渲染器等仍需模组自己注册；刷怪蛋只负责物品和颜色。实体属性可以用 `@EntityAttributes` 注册；测试模组还注册了 `CowRenderer`。
+
+### `@EntityAttributes`
+
+自动注册实体默认属性：
+
+```java
+@EntityAttributes(entities = "testmod:ruby_cow")
+public final class RubyCowAttributes implements EntityAttributesHandler {
+    @Override
+    public AttributeSupplier.Builder create(EntityType<? extends LivingEntity> type) {
+        return Cow.createAttributes().add(Attributes.MAX_HEALTH, 30.0D);
+    }
+}
+```
+
+- 类必须实现 `EntityAttributesHandler` 并提供无参构造。
+- `entities` 支持多个 id；不写命名空间时使用所属 mod。
+- `priority` 越大越先执行；第一个成功返回的 handler 生效。
+- handler 返回 `null` 或抛异常时继续尝试下一个 handler。
+- 目标实体不能已经有默认属性供应商；NeoForge 会拒绝重复注册。
+- 只负责 `EntityAttributeCreationEvent`，不注册生成规则或渲染器。
 
 ### `@Tag`
 
@@ -469,6 +517,36 @@ public static final Item RUBY = ...;
 - 无序配方：`ingredients` 每项为物品 id 或 `#tag`；重复写同一项表示数量。
 - 物品 id 不带命名空间时使用条目自己的 namespace。
 - 目前配方分类固定为 `RecipeCategory.MISC`；需要其他分类时请直接写 recipe JSON。
+
+### `@CookingRecipe` / `@StonecuttingRecipe`
+
+生成烹饪和切石机配方，不要求 `@Register`：
+
+```java
+@CookingRecipe(
+        type = CookingRecipe.Type.SMELTING,
+        input = "testmod:ruby",
+        result = "minecraft:redstone",
+        experience = 0.7F
+)
+public final class RubySmeltingRecipe {
+}
+
+@StonecuttingRecipe(
+        input = "testmod:ruby_block",
+        result = "testmod:ruby_slab",
+        count = 2
+)
+public final class RubySlabStonecuttingRecipe {
+}
+```
+
+- `type` 支持 `SMELTING` / `BLASTING` / `SMOKING` / `CAMPFIRE`。
+- `input` 支持 `#tag`；不带命名空间时使用所属 mod。
+- `cookingTime` 小于 1 时使用类型默认值：熔炉 200、高炉/烟熏炉 100、营火 600。
+- `experience` 支持 0.0-1.0；`count` 支持 1-99。
+- `id` 为空时自动生成 `result_from_input_type`；多个配方可以设置不同 `id`。
+- 只生成配方和进度，不注册结果物品。
 
 ### `@Fuel` / `@Compostable` / `@Flammable`
 
@@ -877,11 +955,12 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
-- `testmod/validate-datagen.ps1` 检查 56 项生成文件和内容，全部通过
-- 服务端 `TestAudit` 检查 31 项注册、tag、配方、数据映射、属性、组件、描述、命令、配置和 Mixin 行为，31/31 通过
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless/烹饪/切石机配方和燃料/堆肥数据映射
+- `testmod/validate-datagen.ps1` 检查 70 项生成文件和内容，全部通过
+- 服务端 `TestAudit` 检查 35 项注册、tag、配方、数据映射、属性、组件、描述、实体属性、命令、配置和 Mixin 行为，35/35 通过
 - 1.2.0 发布验证：使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
-- 客户端 `TestClientAudit` 检查 9 项按键、创造栏、资源、lang、配置和 tooltip，9/9 通过
+- 客户端 `TestClientAudit` 检查 10 项按键、创造栏、资源、lang、配置和 tooltip 本地化，10/10 通过
+- `:annolib:test` 单元测试 15 项通过
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
@@ -919,11 +998,15 @@ gradlew.bat :testmod:runClient
 | --- | --- |
 | `@Register` | 物品/方块/类注册、namespace、factory 字段与注册对象一致 |
 | `@Translation` | `en_us` / `zh_cn` / `ja_jp` 语言键和内容 |
+| `@Lang` | 任意 key 的 en/zh 语言键生成，客户端 tooltip 使用该 key 显示本地化文本 |
 | `@Model` | 物品模型、楼梯/台阶/栅栏 blockstate、block 模型、刷怪蛋模型 |
 | `@SpawnEgg` | 刷怪蛋物品、实体类型、模型和语言 |
+| `@EntityAttributes` | `testmod:ruby_cow` 默认最大生命值为 30 |
 | `@Tag` | 条目 tag、block/item tag、`targets` 给原版物品加 tag |
 | `@ShapedRecipe` | 配方存在、类型为 shaped、pattern 正确 |
 | `@ShapelessRecipe` | 配方存在、类型为 shapeless、结果数量正确 |
+| `@CookingRecipe` | 熔炉/烟熏炉配方存在，类型、时间和经验正确 |
+| `@StonecuttingRecipe` | 切石机配方存在，结果和数量正确 |
 | `@Fuel` | 运行时 `getBurnTime` 为 1600 |
 | `@Compostable` | 运行时堆肥概率为 0.65 |
 | `@Flammable` | `FireBlock` 的 ignite/burn 分别为 5/20 |

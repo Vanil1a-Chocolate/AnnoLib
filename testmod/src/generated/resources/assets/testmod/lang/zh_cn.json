@@ -11,5 +11,7 @@
   "item.testmod.ruby_sword": "红宝石剑（类）",
   "item.testmod.ruby_sword_field": "红宝石剑（字段）",
   "item.testmod.ruby_wrapped": "包装红宝石",
-  "itemGroup.testmod.main": "测试模组"
+  "itemGroup.testmod.main": "测试模组",
+  "tooltip.testmod.mana": "魔力",
+  "tooltip.testmod.weapon": "AnnoLib 武器"
 }

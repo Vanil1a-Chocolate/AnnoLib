@@ -1,15 +1,18 @@
 package io.anno.annolib.internal;
 
 import io.anno.annolib.api.Compostable;
+import io.anno.annolib.api.CookingRecipe;
 import io.anno.annolib.api.CreativeTab;
 import io.anno.annolib.api.EntryFactory;
 import io.anno.annolib.api.Flammable;
 import io.anno.annolib.api.Fuel;
+import io.anno.annolib.api.Lang;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
 import io.anno.annolib.api.ShapedRecipe;
 import io.anno.annolib.api.ShapelessRecipe;
 import io.anno.annolib.api.SpawnEgg;
+import io.anno.annolib.api.StonecuttingRecipe;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.Translation;
 import io.scannerlib.api.AnnotationHit;
@@ -22,7 +25,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Registration-specific interpretation of the generic ScannerLib index.
@@ -34,7 +39,8 @@ public final class AnnotationScanner {
     private AnnotationScanner() {
     }
 
-    public record Result(List<ScannedEntry> entries, List<ScannedTab> tabs) {
+    public record Result(List<ScannedEntry> entries, List<ScannedTab> tabs,
+                         List<ScannedLang> langs, List<ScannedRecipe> recipes) {
     }
 
     public static Result scan() {
@@ -51,11 +57,32 @@ public final class AnnotationScanner {
         List<ScannedTab> tabs = new ArrayList<>();
         index.find(CreativeTab.class, ElementType.TYPE).forEach(hit -> tabs.add(readTab(hit)));
 
+        List<ScannedLang> langs = new ArrayList<>();
+        index.find(Lang.class, ElementType.TYPE).forEach(hit -> langs.addAll(readLangs(hit)));
+        index.find(Lang.class, ElementType.FIELD).forEach(hit -> langs.addAll(readLangs(hit)));
+
+        List<ScannedRecipe> recipes = new ArrayList<>();
+        index.find(CookingRecipe.class, ElementType.TYPE)
+                .forEach(hit -> addCookingRecipe(recipes, hit));
+        index.find(CookingRecipe.class, ElementType.FIELD)
+                .forEach(hit -> addCookingRecipe(recipes, hit));
+        index.find(StonecuttingRecipe.class, ElementType.TYPE)
+                .forEach(hit -> addStonecuttingRecipe(recipes, hit));
+        index.find(StonecuttingRecipe.class, ElementType.FIELD)
+                .forEach(hit -> addStonecuttingRecipe(recipes, hit));
+
         entries.sort(Comparator.comparing(ScannedEntry::ownerModId)
                 .thenComparing(ScannedEntry::idString));
         tabs.sort(Comparator.comparing(ScannedTab::ownerModId)
                 .thenComparing(tab -> tab.id().toString()));
-        return new Result(List.copyOf(entries), List.copyOf(tabs));
+        langs.sort(Comparator.comparing(ScannedLang::ownerModId)
+                .thenComparing(ScannedLang::key));
+        recipes.sort(Comparator.comparing(ScannedRecipe::ownerModId)
+                .thenComparing(recipe -> recipe.id().toString()));
+
+        rejectDuplicateLangs(langs);
+        rejectDuplicateRecipes(recipes);
+        return new Result(List.copyOf(entries), List.copyOf(tabs), List.copyOf(langs), List.copyOf(recipes));
     }
 
     private static ScannedEntry readEntry(AnnotationHit hit) {
@@ -168,6 +195,89 @@ public final class AnnotationScanner {
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
                 register.tab().trim(), register.blockItem(), factoryClass, modelData, translationData, tagData,
                 recipeData, spawnEggData, fuelData, compostableData, flammableData);
+    }
+
+    private static List<ScannedLang> readLangs(AnnotationHit hit) {
+        Lang annotation = hit.readAnnotation(Lang.class);
+        if (annotation == null) {
+            return List.of();
+        }
+
+        List<ScannedLang> result = new ArrayList<>();
+        String directKey = annotation.key().trim();
+        if (!directKey.isEmpty()) {
+            result.add(readLang(hit, directKey, annotation.en(), annotation.zhCn(), annotation.other()));
+        }
+        for (Lang.Entry entry : annotation.entries()) {
+            result.add(readLang(hit, entry.key(), entry.en(), entry.zhCn(), entry.other()));
+        }
+        if (result.isEmpty()) {
+            throw new AnnoLibException("@Lang on " + hit.source() + " must set key or entries");
+        }
+        return result;
+    }
+
+    private static ScannedLang readLang(AnnotationHit hit, String rawKey, String en, String zhCn, String[] other) {
+        String key = validateLangKey(rawKey, hit.source());
+        String fallback = fallbackSegment(key);
+        ScannedEntry.TranslationData translation = ScannedEntry.TranslationData.from(en, zhCn, other, fallback);
+        return new ScannedLang(hit.ownerModId(), key, translation, hit.source());
+    }
+
+    private static String validateLangKey(String rawKey, String source) {
+        String key = rawKey == null ? "" : rawKey.trim();
+        if (key.isEmpty()) {
+            throw new AnnoLibException("@Lang key must not be empty on " + source);
+        }
+        if (key.chars().anyMatch(Character::isWhitespace)) {
+            throw new AnnoLibException("@Lang key must not contain whitespace: \"" + key + "\" on " + source);
+        }
+        return key;
+    }
+
+    private static String fallbackSegment(String key) {
+        int dot = key.lastIndexOf('.');
+        int colon = key.lastIndexOf(':');
+        int split = Math.max(dot, colon);
+        return split >= 0 && split + 1 < key.length() ? key.substring(split + 1) : key;
+    }
+
+    private static void addCookingRecipe(List<ScannedRecipe> recipes, AnnotationHit hit) {
+        CookingRecipe annotation = hit.readAnnotation(CookingRecipe.class);
+        if (annotation != null) {
+            recipes.add(ScannedRecipe.cooking(annotation, hit.ownerModId(), hit.source()));
+        }
+    }
+
+    private static void addStonecuttingRecipe(List<ScannedRecipe> recipes, AnnotationHit hit) {
+        StonecuttingRecipe annotation = hit.readAnnotation(StonecuttingRecipe.class);
+        if (annotation != null) {
+            recipes.add(ScannedRecipe.stonecutting(annotation, hit.ownerModId(), hit.source()));
+        }
+    }
+
+    private static void rejectDuplicateLangs(List<ScannedLang> langs) {
+        Map<String, ScannedLang> seen = new LinkedHashMap<>();
+        for (ScannedLang lang : langs) {
+            String id = lang.ownerModId() + ":" + lang.key();
+            ScannedLang previous = seen.putIfAbsent(id, lang);
+            if (previous != null) {
+                throw new AnnoLibException("Duplicate @Lang key \"" + lang.key() + "\" on "
+                        + lang.source() + " and " + previous.source());
+            }
+        }
+    }
+
+    private static void rejectDuplicateRecipes(List<ScannedRecipe> recipes) {
+        Map<String, ScannedRecipe> seen = new LinkedHashMap<>();
+        for (ScannedRecipe recipe : recipes) {
+            String id = recipe.ownerModId() + ":" + recipe.id();
+            ScannedRecipe previous = seen.putIfAbsent(id, recipe);
+            if (previous != null) {
+                throw new AnnoLibException("Duplicate standalone recipe id \"" + recipe.id() + "\" on "
+                        + recipe.source() + " and " + previous.source());
+            }
+        }
     }
 
     private static ScannedTab readTab(AnnotationHit hit) {

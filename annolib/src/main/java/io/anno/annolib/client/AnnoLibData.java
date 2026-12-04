@@ -3,11 +3,14 @@ package io.anno.annolib.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.anno.annolib.AnnoLib;
+import io.anno.annolib.api.CookingRecipe;
 import io.anno.annolib.api.ModelType;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ScannedEntry;
+import io.anno.annolib.internal.ScannedLang;
+import io.anno.annolib.internal.ScannedRecipe;
 import io.anno.annolib.internal.ScannedTab;
 import io.scannerlib.api.AnnotationHit;
 import io.scannerlib.api.AnnotationScan;
@@ -22,6 +25,8 @@ import net.minecraft.data.recipes.RecipeOutput;
 import net.minecraft.data.recipes.RecipeProvider;
 import net.minecraft.data.recipes.ShapedRecipeBuilder;
 import net.minecraft.data.recipes.ShapelessRecipeBuilder;
+import net.minecraft.data.recipes.SimpleCookingRecipeBuilder;
+import net.minecraft.data.recipes.SingleItemRecipeBuilder;
 import net.minecraft.data.tags.ItemTagsProvider;
 import net.minecraft.data.tags.TagsProvider;
 import net.minecraft.resources.ResourceLocation;
@@ -55,10 +60,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
@@ -81,7 +88,13 @@ public final class AnnoLibData {
         List<ScannedTab> tabs = AnnoLib.allTabs().stream()
                 .filter(tab -> tab.id().getNamespace().equals(modId))
                 .toList();
-        if (entries.isEmpty() && tabs.isEmpty()) {
+        List<ScannedLang> langs = AnnoLib.allLangs().stream()
+                .filter(lang -> lang.ownerModId().equals(modId))
+                .toList();
+        List<ScannedRecipe> recipes = AnnoLib.allRecipes().stream()
+                .filter(recipe -> recipe.ownerModId().equals(modId))
+                .toList();
+        if (entries.isEmpty() && tabs.isEmpty() && langs.isEmpty() && recipes.isEmpty()) {
             return;
         }
 
@@ -90,24 +103,24 @@ public final class AnnoLibData {
 
         if (event.includeServer()) {
             addTags(event, output, modId, entries, existing);
-            addRecipes(event, output, modId, entries);
+            addRecipes(event, output, modId, entries, recipes);
             addDataMaps(event, output, modId, entries);
         }
         if (event.includeClient()) {
-            addLanguages(event, output, modId, entries, tabs);
+            addLanguages(event, output, modId, entries, tabs, langs);
             addModels(event, output, modId, entries, existing);
         }
     }
 
     private static void addRecipes(GatherDataEvent event, PackOutput output, String modId,
-                                   List<ScannedEntry> entries) {
+                                   List<ScannedEntry> entries, List<ScannedRecipe> standalone) {
         List<ScannedEntry> recipeEntries = entries.stream()
                 .filter(entry -> !entry.recipes().isEmpty())
                 .toList();
-        if (recipeEntries.isEmpty()) {
+        if (recipeEntries.isEmpty() && standalone.isEmpty()) {
             return;
         }
-        event.addProvider(new AnnoRecipeProvider(output, event.getLookupProvider(), modId, recipeEntries));
+        event.addProvider(new AnnoRecipeProvider(output, event.getLookupProvider(), modId, recipeEntries, standalone));
     }
 
     private static void addDataMaps(GatherDataEvent event, PackOutput output, String modId,
@@ -291,18 +304,25 @@ public final class AnnoLibData {
     private static final class AnnoRecipeProvider extends RecipeProvider {
         private final String modId;
         private final List<ScannedEntry> entries;
+        private final List<ScannedRecipe> standalone;
+        private final Set<ResourceLocation> seen = new HashSet<>();
 
         private AnnoRecipeProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries,
-                                   String modId, List<ScannedEntry> entries) {
+                                   String modId, List<ScannedEntry> entries,
+                                   List<ScannedRecipe> standalone) {
             super(output, registries);
             this.modId = modId;
             this.entries = entries;
+            this.standalone = standalone;
         }
 
         @Override
         protected void buildRecipes(RecipeOutput output) {
             for (ScannedEntry entry : entries) {
                 for (ScannedEntry.RecipeData recipe : entry.recipes()) {
+                    if (!markSeen(recipe.id(), entry.source())) {
+                        continue;
+                    }
                     Item result = BuiltInRegistries.ITEM.get(recipe.result());
                     if (result == Items.AIR) {
                         AnnoLib.LOGGER.warn("[AnnoLib] Skipping recipe {}: result item {} is not registered",
@@ -316,6 +336,31 @@ public final class AnnoLibData {
                     }
                 }
             }
+
+            for (ScannedRecipe recipe : standalone) {
+                if (!markSeen(recipe.id(), recipe.source())) {
+                    continue;
+                }
+                Item result = BuiltInRegistries.ITEM.get(recipe.result());
+                if (result == Items.AIR) {
+                    AnnoLib.LOGGER.warn("[AnnoLib] Skipping recipe {}: result item {} is not registered",
+                            recipe.id(), recipe.result());
+                    continue;
+                }
+                if (recipe instanceof ScannedRecipe.Cooking cooking) {
+                    buildCooking(output, cooking, result);
+                } else if (recipe instanceof ScannedRecipe.Stonecutting stonecutting) {
+                    buildStonecutting(output, stonecutting, result);
+                }
+            }
+        }
+
+        private boolean markSeen(ResourceLocation id, String source) {
+            if (!seen.add(id)) {
+                AnnoLib.LOGGER.warn("[AnnoLib] Skipping duplicate recipe id {} from {}", id, source);
+                return false;
+            }
+            return true;
         }
 
         private void buildShaped(RecipeOutput output, ScannedEntry.ShapedRecipeData recipe, Item result) {
@@ -354,6 +399,42 @@ public final class AnnoLibData {
                 builder.requires(ingredient);
             }
             builder.unlockedBy("has_ingredient", has(firstItem(first, result)));
+            builder.save(output, recipe.id());
+        }
+
+        private void buildCooking(RecipeOutput output, ScannedRecipe.Cooking recipe, Item result) {
+            Ingredient ingredient = ingredient(recipe.input());
+            if (ingredient == null) {
+                return;
+            }
+            SimpleCookingRecipeBuilder builder = switch (recipe.type()) {
+                case SMELTING -> SimpleCookingRecipeBuilder.smelting(
+                        ingredient, RecipeCategory.MISC, result, recipe.experience(), recipe.cookingTime());
+                case BLASTING -> SimpleCookingRecipeBuilder.blasting(
+                        ingredient, RecipeCategory.MISC, result, recipe.experience(), recipe.cookingTime());
+                case SMOKING -> SimpleCookingRecipeBuilder.smoking(
+                        ingredient, RecipeCategory.MISC, result, recipe.experience(), recipe.cookingTime());
+                case CAMPFIRE -> SimpleCookingRecipeBuilder.campfireCooking(
+                        ingredient, RecipeCategory.MISC, result, recipe.experience(), recipe.cookingTime());
+            };
+            if (!recipe.group().isEmpty()) {
+                builder.group(recipe.group());
+            }
+            builder.unlockedBy("has_ingredient", has(firstItem(ingredient, result)));
+            builder.save(output, recipe.id());
+        }
+
+        private void buildStonecutting(RecipeOutput output, ScannedRecipe.Stonecutting recipe, Item result) {
+            Ingredient ingredient = ingredient(recipe.input());
+            if (ingredient == null) {
+                return;
+            }
+            SingleItemRecipeBuilder builder = SingleItemRecipeBuilder.stonecutting(
+                    ingredient, RecipeCategory.MISC, result, recipe.count());
+            if (!recipe.group().isEmpty()) {
+                builder.group(recipe.group());
+            }
+            builder.unlockedBy("has_ingredient", has(firstItem(ingredient, result)));
             builder.save(output, recipe.id());
         }
 
@@ -430,7 +511,8 @@ public final class AnnoLibData {
     }
 
     private static void addLanguages(GatherDataEvent event, PackOutput output, String modId,
-                                     List<ScannedEntry> entries, List<ScannedTab> tabs) {
+                                     List<ScannedEntry> entries, List<ScannedTab> tabs,
+                                     List<ScannedLang> langs) {
         Map<String, Map<String, String>> byLocale = new LinkedHashMap<>();
         byLocale.put("en_us", new LinkedHashMap<>());
 
@@ -453,6 +535,11 @@ public final class AnnoLibData {
             put(byLocale, "en_us", key, tab.translation().en());
             put(byLocale, "zh_cn", key, tab.translation().zhCn());
             tab.translation().others().forEach((locale, text) -> put(byLocale, locale, key, text));
+        }
+        for (ScannedLang lang : langs) {
+            put(byLocale, "en_us", lang.key(), lang.translation().en());
+            put(byLocale, "zh_cn", lang.key(), lang.translation().zhCn());
+            lang.translation().others().forEach((locale, text) -> put(byLocale, locale, lang.key(), text));
         }
 
         byLocale.forEach((locale, values) -> {

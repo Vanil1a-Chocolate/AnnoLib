@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.4.0
+
+### 任意语言键
+
+- 新增 `@Lang` / `@Lang.Entry`
+- 不要求 `@Register`，可为 tooltip、命令消息、配置说明等任意 key 生成语言
+- 支持 `en` / `zhCn` / `other`
+- 同一个 mod 内重复 key 会在启动时报错
+
+### 实体属性
+
+- 新增 `@EntityAttributes` 和 `EntityAttributesHandler`
+- 通过 `EntityAttributeCreationEvent` 注册实体默认属性
+- 支持多个实体 id、`priority` 和失败回退
+
+### 配方扩展
+
+- 新增 `@CookingRecipe`：`SMELTING` / `BLASTING` / `SMOKING` / `CAMPFIRE`
+- 新增 `@StonecuttingRecipe`
+- 自动生成 recipe id、进度和类型默认时间
+
+### 测试
+
+- 服务端 `TestAudit`：35 项，35/35 通过
+- 客户端 `TestClientAudit`：10 项，10/10 通过
+- `testmod/validate-datagen.ps1`：70 项生成文件检查通过
+- `annolib:test`：15 项单元测试通过
+
+### 安装要求
+
+- Minecraft 1.21.1
+- NeoForge 21.1.222+
+- Java 21
+- 运行时安装 `annolib-1.4.0.jar` 和 `scannerlib-neoforge-1.1.0.jar`
+- 可选安装 `annolib-mixin-1.4.0.jar`
+
 ## 1.3.0
 
 ### 可选 Mixin 模块

@@ -5,14 +5,12 @@ import io.anno.annolib.AnnoLib;
 import io.scannerlib.api.AnnotationHit;
 import io.scannerlib.api.AnnotationIndex;
 import io.scannerlib.api.AnnotationScan;
-import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
-import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import org.slf4j.Logger;
 
 import java.lang.annotation.ElementType;
@@ -24,8 +22,6 @@ public class TestMod {
 
     public TestMod(IEventBus modEventBus) {
         modEventBus.addListener(this::onLoadComplete);
-        modEventBus.addListener(EntityAttributeCreationEvent.class,
-                event -> event.put(ModEntities.RUBY_COW, Cow.createAttributes().build()));
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.server.ServerStartedEvent event) ->
                         TestAudit.onServerStarted(event.getServer()));

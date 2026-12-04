@@ -241,9 +241,21 @@ public final class ScannedEntry {
         }
 
         public static TranslationData from(Translation annotation, String path) {
+            return from(annotation == null ? "" : annotation.en(),
+                    annotation == null ? "" : annotation.zhCn(),
+                    annotation == null ? new String[0] : annotation.value(),
+                    path);
+        }
+
+        /**
+         * Builds translation data from raw values. Used by both {@link Translation}
+         * and arbitrary {@code @Lang} keys.
+         */
+        public static TranslationData from(String enText, String zhCnText, String[] other,
+                                           String fallbackPath) {
             Map<String, String> values = new LinkedHashMap<>();
-            if (annotation != null) {
-                for (String raw : annotation.value()) {
+            if (other != null) {
+                for (String raw : other) {
                     if (raw == null || raw.isBlank()) {
                         continue;
                     }
@@ -266,10 +278,10 @@ public final class ScannedEntry {
                 }
             }
 
-            String en = annotation == null ? "" : annotation.en().trim();
-            String zhCn = annotation == null ? "" : annotation.zhCn().trim();
+            String en = enText == null ? "" : enText.trim();
+            String zhCn = zhCnText == null ? "" : zhCnText.trim();
             if (en.isEmpty()) {
-                en = values.getOrDefault("en_us", NameUtils.humanize(path));
+                en = values.getOrDefault("en_us", NameUtils.humanize(fallbackPath));
             }
             if (zhCn.isEmpty()) {
                 zhCn = values.getOrDefault("zh_cn", "");

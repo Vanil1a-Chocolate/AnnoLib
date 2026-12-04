@@ -20,7 +20,7 @@ public final class TestWeaponTooltip implements ItemTooltipHandler {
                 .mapToDouble(entry -> entry.modifier().amount())
                 .sum();
         if (mana > 0.0D) {
-            event.getToolTip().add(Component.translatable("attribute.testmod.mana")
+            event.getToolTip().add(Component.translatable("tooltip.testmod.mana")
                     .append(Component.literal(": +" + format(mana)))
                     .withStyle(ChatFormatting.BLUE));
         }

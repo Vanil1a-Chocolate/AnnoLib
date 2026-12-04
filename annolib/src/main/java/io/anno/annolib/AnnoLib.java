@@ -9,6 +9,8 @@ import io.anno.annolib.api.EntryContext;
 import io.anno.annolib.api.EntryFactory;
 import io.anno.annolib.api.EntryFactoryContext;
 import io.anno.annolib.api.EntryInterceptor;
+import io.anno.annolib.api.EntityAttributes;
+import io.anno.annolib.api.EntityAttributesHandler;
 import io.anno.annolib.api.Intercept;
 import io.anno.annolib.api.ItemAttributes;
 import io.anno.annolib.api.ItemComponents;
@@ -21,6 +23,8 @@ import io.anno.annolib.internal.AnnotationScanner;
 import io.anno.annolib.internal.AnnoLibException;
 import io.anno.annolib.internal.ItemMatcher;
 import io.anno.annolib.internal.ScannedEntry;
+import io.anno.annolib.internal.ScannedLang;
+import io.anno.annolib.internal.ScannedRecipe;
 import io.anno.annolib.internal.ScannedTab;
 import io.anno.annolib.internal.network.AnnoLibNetwork;
 import io.scannerlib.api.AnnotationHit;
@@ -36,9 +40,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -64,6 +70,7 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.slf4j.Logger;
@@ -100,7 +107,10 @@ public class AnnoLib {
 
     private static final List<ScannedEntry> ENTRIES = new ArrayList<>();
     private static final List<ScannedTab> TABS = new ArrayList<>();
+    private static final List<ScannedLang> LANGS = new ArrayList<>();
+    private static final List<ScannedRecipe> RECIPES = new ArrayList<>();
     private static final List<ScannedInterceptor> INTERCEPTORS = new ArrayList<>();
+    private static final List<ScannedEntityAttributes> ENTITY_ATTRIBUTES = new ArrayList<>();
     private static final List<ScannedItemAttributes> ITEM_ATTRIBUTES = new ArrayList<>();
     private static final List<ScannedItemComponents> ITEM_COMPONENTS = new ArrayList<>();
     private static final List<ScannedItemTooltip> ITEM_TOOLTIPS = new ArrayList<>();
@@ -128,6 +138,7 @@ public class AnnoLib {
         modEventBus.addListener(this::onBuildTabContents);
         modEventBus.addListener(this::onLoadComplete);
         modEventBus.addListener(this::onModifyDefaultComponents);
+        modEventBus.addListener(AnnoLib::onEntityAttributeCreation);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(AnnoLib::onItemAttributeModifier);
         NeoForge.EVENT_BUS.addListener(this::onItemTooltip);
@@ -197,7 +208,10 @@ public class AnnoLib {
             AnnotationScanner.Result result = AnnotationScanner.scan();
             ENTRIES.addAll(result.entries());
             TABS.addAll(result.tabs());
+            LANGS.addAll(result.langs());
+            RECIPES.addAll(result.recipes());
             scanInterceptors();
+            scanEntityAttributes();
             scanItemAttributes();
             scanItemComponents();
             scanItemTooltips();
@@ -212,8 +226,8 @@ public class AnnoLib {
                 }
             }
 
-            LOGGER.info("[AnnoLib] Scanned {} entries and {} creative tabs from loaded mods",
-                    ENTRIES.size(), TABS.size());
+            LOGGER.info("[AnnoLib] Scanned {} entries, {} creative tabs, {} lang keys and {} standalone recipes from loaded mods",
+                    ENTRIES.size(), TABS.size(), LANGS.size(), RECIPES.size());
             // Publish the scan only after the lists and indexes are complete.
             scanned = true;
         } catch (AnnoLibException e) {
@@ -336,6 +350,123 @@ public class AnnoLib {
             }
             return pattern.equals(id.toString());
         }
+    }
+
+    private static void scanEntityAttributes() {
+        ENTITY_ATTRIBUTES.clear();
+        for (AnnotationHit hit : AnnotationScan.index().find(EntityAttributes.class, ElementType.TYPE)) {
+            EntityAttributes annotation = hit.readAnnotation(EntityAttributes.class);
+            if (annotation == null) {
+                continue;
+            }
+            if (annotation.entities().length == 0) {
+                throw new AnnoLibException("@EntityAttributes on " + hit.source() + " must list at least one entity id");
+            }
+
+            Class<?> type = hit.loadClass();
+            if (!EntityAttributesHandler.class.isAssignableFrom(type)) {
+                throw new AnnoLibException("@EntityAttributes class " + hit.source()
+                        + " must implement " + EntityAttributesHandler.class.getName());
+            }
+
+            EntityAttributesHandler handler;
+            try {
+                Constructor<?> constructor = type.getDeclaredConstructor();
+                if (!constructor.trySetAccessible()) {
+                    throw new AnnoLibException("Cannot access the no-arg constructor of " + hit.source());
+                }
+                handler = (EntityAttributesHandler) constructor.newInstance();
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (NoSuchMethodException e) {
+                throw new AnnoLibException("@EntityAttributes class " + hit.source()
+                        + " needs a no-arg constructor", e);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause() == null ? e : e.getCause();
+                throw new AnnoLibException("Constructor of " + hit.source() + " threw " + cause, cause);
+            } catch (ReflectiveOperationException e) {
+                throw new AnnoLibException("Cannot instantiate @EntityAttributes class " + hit.source(), e);
+            }
+
+            List<ResourceLocation> entities = parseEntityIds(annotation.entities(), hit.ownerModId(), hit.source());
+            ENTITY_ATTRIBUTES.add(new ScannedEntityAttributes(handler, entities, annotation.priority(), hit.source()));
+        }
+
+        ENTITY_ATTRIBUTES.sort(Comparator.comparingInt(ScannedEntityAttributes::priority).reversed()
+                .thenComparing(ScannedEntityAttributes::source));
+        if (!ENTITY_ATTRIBUTES.isEmpty()) {
+            LOGGER.info("[AnnoLib] Loaded {} entity attribute handler(s)", ENTITY_ATTRIBUTES.size());
+        }
+    }
+
+    private static List<ResourceLocation> parseEntityIds(String[] rawIds, String namespace, String source) {
+        List<ResourceLocation> ids = new ArrayList<>();
+        for (String raw : rawIds) {
+            if (raw == null || raw.isBlank()) {
+                continue;
+            }
+            String value = raw.trim();
+            try {
+                ResourceLocation id = value.contains(":")
+                        ? ResourceLocation.parse(value)
+                        : ResourceLocation.fromNamespaceAndPath(namespace, value);
+                if (!ids.contains(id)) {
+                    ids.add(id);
+                }
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid @EntityAttributes entity id \"" + raw + "\" on " + source, e);
+            }
+        }
+        if (ids.isEmpty()) {
+            throw new AnnoLibException("@EntityAttributes on " + source + " must list at least one entity id");
+        }
+        return List.copyOf(ids);
+    }
+
+    private static void onEntityAttributeCreation(EntityAttributeCreationEvent event) {
+        if (ENTITY_ATTRIBUTES.isEmpty()) {
+            return;
+        }
+
+        Set<ResourceLocation> applied = new HashSet<>();
+        for (ScannedEntityAttributes attributes : ENTITY_ATTRIBUTES) {
+            for (ResourceLocation id : attributes.entities()) {
+                if (applied.contains(id)) {
+                    continue;
+                }
+                EntityType<?> rawType = BuiltInRegistries.ENTITY_TYPE.get(id);
+                if (rawType == null) {
+                    LOGGER.warn("[AnnoLib] @EntityAttributes {} targets unregistered entity type {}",
+                            attributes.source(), id);
+                    continue;
+                }
+
+                @SuppressWarnings("unchecked")
+                EntityType<? extends LivingEntity> entityType = (EntityType<? extends LivingEntity>) rawType;
+                try {
+                    AttributeSupplier.Builder builder = attributes.handler().create(entityType);
+                    if (builder == null) {
+                        LOGGER.warn("[AnnoLib] @EntityAttributes handler {} returned null for {}",
+                                attributes.source(), id);
+                        continue;
+                    }
+                    event.put(entityType, builder.build());
+                    applied.add(id);
+                    LOGGER.debug("[AnnoLib] Applied entity attributes to {} from {}", id, attributes.source());
+                } catch (Throwable throwable) {
+                    LOGGER.error("[AnnoLib] @EntityAttributes handler {} failed for {}",
+                            attributes.source(), id, throwable);
+                }
+            }
+        }
+    }
+
+    private record ScannedEntityAttributes(
+            EntityAttributesHandler handler,
+            List<ResourceLocation> entities,
+            int priority,
+            String source
+    ) {
     }
 
     private static void scanItemAttributes() {
@@ -1285,5 +1416,21 @@ public class AnnoLib {
             return List.of();
         }
         return List.copyOf(TABS);
+    }
+
+    /** Internal accessor used by the datagen integration. */
+    public static List<ScannedLang> allLangs() {
+        if (!scanned) {
+            return List.of();
+        }
+        return List.copyOf(LANGS);
+    }
+
+    /** Internal accessor used by the datagen integration. */
+    public static List<ScannedRecipe> allRecipes() {
+        if (!scanned) {
+            return List.of();
+        }
+        return List.copyOf(RECIPES);
     }
 }

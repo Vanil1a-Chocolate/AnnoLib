@@ -17,11 +17,11 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 - **Field and class entries**: static fields give full control over constructors and `Item.Properties`; class entries support a no-arg constructor.
 - **Registry inference**: `Item`, `Block`, `EntityType`, and many other common registry types are inferred from the field/class type. Custom registry types are supported.
 - **Automatic BlockItem**: blocks register a matching `BlockItem` by default; this can be disabled.
-- **Language datagen**: `@Translation` writes `en_us.json`, `zh_cn.json`, and any additional locale.
+- **Language datagen**: `@Translation` writes `en_us.json`, `zh_cn.json`, and any additional locale; `@Lang` writes arbitrary translation keys without `@Register`.
 - **Model datagen**: item models, blockstates, `cube_all`, stairs/slab/fence models, and BlockItem models.
-- **Spawn eggs**: `@SpawnEgg` registers the egg item and generates its model, language keys, and optional creative-tab entry.
+- **Spawn eggs and entity attributes**: `@SpawnEgg` registers the egg item; `@EntityAttributes` registers default entity attributes.
 - **Tags**: `@Tag` generates item/block tags, including `c:` common tags and explicit targets for existing entries.
-- **Recipes**: `@ShapedRecipe` / `@ShapelessRecipe` generate recipes and advancements.
+- **Recipes**: `@ShapedRecipe` / `@ShapelessRecipe` generate crafting recipes; `@CookingRecipe` / `@StonecuttingRecipe` generate cooking and stonecutting recipes with advancements.
 - **Data maps**: `@Fuel` / `@Compostable` generate NeoForge data maps; `@Flammable` configures block fire behavior.
 - **Commands and keys**: `@Command` registers server commands; `@KeyMapping` registers client key mappings.
 - **Configs**: `@Config` registers `ModConfigSpec` instances on the owning mod container.
@@ -39,11 +39,15 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | --- | --- | --- |
 | `@Register` | field / class | Register an entry, infer its registry, auto-register BlockItems, use a safe factory, add it to a creative tab |
 | `@Translation` | field / class | Generate `en_us`, `zh_cn`, and other locale keys |
+| `@Lang` | field / class | Generate language entries for arbitrary translation keys without `@Register` |
 | `@Model` | field / class | Generate item/block models and blockstates; `type` supports `CUBE_ALL`, `STAIRS`, `SLAB`, `FENCE` |
 | `@SpawnEgg` | `EntityType` field / class | Register a spawn egg with colors, model, language, and optional creative tab |
+| `@EntityAttributes` | class | Register default entity attributes through `EntityAttributeCreationEvent` |
 | `@Tag` | field / class | Generate ITEM / BLOCK tags, including `targets` for existing entries |
 | `@ShapedRecipe` | field / class | Generate a shaped recipe and advancement |
 | `@ShapelessRecipe` | field / class | Generate a shapeless recipe and advancement |
+| `@CookingRecipe` | field / class | Generate smelting/blasting/smoking/campfire recipes |
+| `@StonecuttingRecipe` | field / class | Generate stonecutting recipes |
 | `@Fuel` | Item / Block field / class | Generate a furnace fuel data map entry |
 | `@Compostable` | Item / Block field / class | Generate a compostable data map entry |
 | `@Flammable` | Block / BlockItem field / class | Configure block fire behavior during common setup |
@@ -73,6 +77,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `EntryFactory` | Factory interface for `@Register(factory = ...)` |
 | `EntryFactoryContext` | Factory context: mod, id, registry, declared type |
 | `ItemComponentsHandler` | Component modifier callback for `@ItemComponents` |
+| `EntityAttributesHandler` | Default attribute builder for `@EntityAttributes` |
 | `ItemTooltipHandler` | Tooltip append callback for `@ItemTooltip` |
 | `ItemUseHandler` | `Item.use` callback for `@MixinItemBehavior` |
 | `ItemUseOnHandler` | `Item.useOn` callback for `@MixinItemBehavior` |
@@ -111,21 +116,21 @@ gradlew.bat :testmod:runClient
 Release artifacts:
 
 ```text
-annolib/build/libs/annolib-1.3.0.jar          # NeoForge mod; contains the API classes
-annolib/build/libs/annolib-1.3.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.3.0.jar # optional Mixin behavior extension
-annolib-mixin/build/libs/annolib-mixin-1.3.0-sources.jar
-api/build/libs/annolib-api-1.3.0.jar          # optional compile-time API artifact
-api/build/libs/annolib-api-1.3.0-sources.jar
+annolib/build/libs/annolib-1.4.0.jar          # NeoForge mod; contains the API classes
+annolib/build/libs/annolib-1.4.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.4.0.jar # optional Mixin behavior extension
+annolib-mixin/build/libs/annolib-mixin-1.4.0-sources.jar
+api/build/libs/annolib-api-1.4.0.jar          # optional compile-time API artifact
+api/build/libs/annolib-api-1.4.0-sources.jar
 ```
 
 Only these jars are needed at runtime:
 
 ```text
 mods/
-├── annolib-1.3.0.jar
+├── annolib-1.4.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.3.0.jar   # optional; only for Mixin behavior support
+└── annolib-mixin-1.4.0.jar   # optional; only for Mixin behavior support
 ```
 
 `annolib` declares `scannerlib >= 1.1.0` in `neoforge.mods.toml`. ScannerLib is not embedded in the AnnoLib jar.
@@ -156,7 +161,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.3.0"
+    implementation "io.anno:annolib:1.4.0"
 }
 ```
 
@@ -164,7 +169,7 @@ For libraries that only need the API surface:
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.3.0"
+    compileOnly "io.anno:annolib-api:1.4.0"
 }
 ```
 
@@ -191,7 +196,7 @@ In your `src/main/resources/META-INF/neoforge.mods.toml`:
 [[dependencies.your_mod_id]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.3.0,)"
+versionRange = "[1.4.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -317,7 +322,7 @@ context.value();        // current object; afterRegister sees the registered obj
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.3.0.jar` only if you need it.
+`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.4.0.jar` only if you need it.
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -353,6 +358,28 @@ public static final Item RUBY_APPLE = ...;
 - Empty `en` is derived from the id, e.g. `ruby_sword` -> `Ruby Sword`.
 - Empty `zhCn` does not generate a Chinese key.
 - `value` supports arbitrary locales in `locale=text` form (or `locale:text`).
+
+### `@Lang`
+
+Generate language entries for arbitrary translation keys; no `@Register` is required:
+
+```java
+@Lang(key = "tooltip.testmod.mana", en = "Mana", zhCn = "魔力")
+public final class WeaponLang {
+}
+
+@Lang(entries = {
+        @Lang.Entry(key = "tooltip.testmod.mana", en = "Mana", zhCn = "魔力"),
+        @Lang.Entry(key = "tooltip.testmod.weapon", en = "AnnoLib Weapon", zhCn = "AnnoLib 武器")
+})
+public final class WeaponLang {
+}
+```
+
+- Supports `en` / `zhCn` / `other = {"ja_jp=マナ"}`.
+- Empty `en` falls back to a humanized last key segment.
+- Duplicate keys in the same mod fail during startup.
+- Useful for tooltips, command messages, config comments, and GUI text.
 
 ### `@Model`
 
@@ -410,7 +437,28 @@ public static final EntityType<Cow> RUBY_COW = EntityType.Builder
 - `tab` assigns the egg to a creative tab; if omitted, it falls back to `@Register(tab = "...")`. The entity itself is not added to the tab.
 - Generates the egg language key (`<entity name> Spawn Egg`) and an item model with parent `minecraft:item/template_spawn_egg`.
 - Uses NeoForge's `DeferredSpawnEggItem`; the entity is registered before the item registry, so no manual deferred supplier is needed.
-- Entity attributes, spawn rules, and renderers are still the mod's responsibility. The test mod registers `Cow` attributes and a `CowRenderer`.
+- Entity attributes, spawn rules, and renderers are still largely the mod's responsibility. Entity attributes can be registered with `@EntityAttributes`; the test mod also registers a `CowRenderer`.
+
+### `@EntityAttributes`
+
+Register default attributes for entity types:
+
+```java
+@EntityAttributes(entities = "testmod:ruby_cow")
+public final class RubyCowAttributes implements EntityAttributesHandler {
+    @Override
+    public AttributeSupplier.Builder create(EntityType<? extends LivingEntity> type) {
+        return Cow.createAttributes().add(Attributes.MAX_HEALTH, 30.0D);
+    }
+}
+```
+
+- The class must implement `EntityAttributesHandler` and have a no-arg constructor.
+- `entities` accepts multiple ids; a value without a namespace uses the owning mod.
+- Higher `priority` values run first; the first successful handler wins.
+- A handler that returns `null` or throws is skipped and the next handler is tried.
+- The target entity type must not already have a default attribute supplier; NeoForge rejects duplicates.
+- This only handles `EntityAttributeCreationEvent`; spawn rules and renderers remain separate.
 
 ### `@Tag`
 
@@ -467,6 +515,36 @@ public static final Item RUBY = ...;
 - Shapeless recipes: each `ingredients` entry is an item id or `#tag`; repeat an entry to require multiple items.
 - Item ids without a namespace use the entry's namespace.
 - The recipe category is currently fixed at `RecipeCategory.MISC`; write JSON directly if you need another category.
+
+### `@CookingRecipe` / `@StonecuttingRecipe`
+
+Generate cooking and stonecutting recipes; no `@Register` is required:
+
+```java
+@CookingRecipe(
+        type = CookingRecipe.Type.SMELTING,
+        input = "testmod:ruby",
+        result = "minecraft:redstone",
+        experience = 0.7F
+)
+public final class RubySmeltingRecipe {
+}
+
+@StonecuttingRecipe(
+        input = "testmod:ruby_block",
+        result = "testmod:ruby_slab",
+        count = 2
+)
+public final class RubySlabStonecuttingRecipe {
+}
+```
+
+- `type` supports `SMELTING` / `BLASTING` / `SMOKING` / `CAMPFIRE`.
+- `input` accepts `#tag`; a value without a namespace uses the owning mod.
+- A `cookingTime` below 1 uses the type default: smelting 200, blasting/smoking 100, campfire 600.
+- `experience` is 0.0-1.0; `count` is 1-99.
+- Empty `id` derives `result_from_input_type`; set distinct ids for multiple recipes.
+- Recipes and advancements are generated; result items are not registered.
 
 ### `@Fuel` / `@Compostable` / `@Flammable`
 
@@ -875,11 +953,12 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 Verified on the development machine:
 
 - `gradlew.bat build` succeeds
-- `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless recipes, and fuel/compost data maps
-- `testmod/validate-datagen.ps1` checks 56 generated files and contents; all pass
-- Server `TestAudit` checks 31 registration/tag/recipe/data-map/attribute/component/tooltip/command/config/Mixin items; 31/31 pass
+- `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless/cooking/stonecutting recipes, and fuel/compost data maps
+- `testmod/validate-datagen.ps1` checks 70 generated files and contents; all pass
+- Server `TestAudit` checks 35 registration/tag/recipe/data-map/attribute/component/tooltip/entity-attribute/command/config/Mixin items; 35/35 pass
 - 1.2.0 release validation: a locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
-- Client `TestClientAudit` checks 9 key mapping/creative tab/resource/lang/config/tooltip items; 9/9 pass
+- Client `TestClientAudit` checks 10 key mapping/creative tab/resource/lang/config/tooltip-localization items; 10/10 pass
+- `:annolib:test` runs 15 unit tests; all pass
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
 - `@ItemComponents` sets the vanilla apple max stack to 16
@@ -915,11 +994,15 @@ gradlew.bat :testmod:runClient
 | --- | --- |
 | `@Register` | item/block/class registration, namespace, factory field identity |
 | `@Translation` | `en_us` / `zh_cn` / `ja_jp` keys and content |
+| `@Lang` | arbitrary key generation in en/zh; the client tooltip uses the key for localized text |
 | `@Model` | item models, stairs/slab/fence blockstates, block models, spawn egg model |
 | `@SpawnEgg` | egg item, entity type, model, language |
+| `@EntityAttributes` | `testmod:ruby_cow` default max health is 30 |
 | `@Tag` | entry tags, item/block tags, `targets` for vanilla items |
 | `@ShapedRecipe` | recipe exists, type is shaped, pattern is correct |
 | `@ShapelessRecipe` | recipe exists, type is shapeless, result count is correct |
+| `@CookingRecipe` | smelting/smoking recipes exist with correct type, time, and experience |
+| `@StonecuttingRecipe` | stonecutting recipes exist with correct result and count |
 | `@Fuel` | runtime `getBurnTime` is 1600 |
 | `@Compostable` | runtime compost chance is 0.65 |
 | `@Flammable` | `FireBlock` ignite/burn are 5/20 |
