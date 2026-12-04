@@ -11,9 +11,19 @@
 - Returns `null` to continue original behavior, or a result to cancel it
 - No registry object replacement
 
+### Item tooltips and weapon example
+
+- Added `@ItemTooltip` and `ItemTooltipHandler`
+- Tooltip handlers support `mods` / `items` / `tags` filters and priorities
+- Uses `ItemTooltipEvent`; no Mixin required
+- Added the `testmod:mana` example attribute
+- `@ItemAttributes` now applies +2 attack damage and +10 mana to `#minecraft:swords`
+- The client tooltip shows the matching mana value
+
 ### Testing
 
-- Server `TestAudit` now covers 29 checks, including `Item.use`, `Item.useOn`, and pass-through behavior
+- Server `TestAudit` now covers 31 checks, including tag-based attributes and mana
+- Client `TestClientAudit` now covers 9 checks, including the weapon tooltip
 
 ## 1.2.0
 

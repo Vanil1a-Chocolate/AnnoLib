@@ -105,6 +105,13 @@ public final class TestAudit {
                 .anyMatch(entry -> entry.attribute().is(Attributes.ATTACK_DAMAGE)
                         && entry.modifier().amount() == 2.0D
                         && entry.slot() == EquipmentSlotGroup.MAINHAND));
+        check("item_attributes.mana", new ItemStack(Items.DIAMOND_SWORD).getAttributeModifiers().modifiers().stream()
+                .anyMatch(entry -> entry.attribute().value() == ModAttributes.MANA
+                        && entry.modifier().amount() == 10.0D
+                        && entry.slot() == EquipmentSlotGroup.MAINHAND));
+        check("item_attributes.tags", new ItemStack(Items.IRON_SWORD).getAttributeModifiers().modifiers().stream()
+                .anyMatch(entry -> entry.attribute().value() == ModAttributes.MANA
+                        && entry.modifier().amount() == 10.0D));
 
         FakePlayer fakePlayer = FakePlayerFactory.getMinecraft(server.overworld());
         ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);

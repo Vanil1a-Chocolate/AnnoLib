@@ -13,6 +13,8 @@ import io.anno.annolib.api.Intercept;
 import io.anno.annolib.api.ItemAttributes;
 import io.anno.annolib.api.ItemComponents;
 import io.anno.annolib.api.ItemComponentsHandler;
+import io.anno.annolib.api.ItemTooltip;
+import io.anno.annolib.api.ItemTooltipHandler;
 import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.client.AnnoLibKeyMappings;
 import io.anno.annolib.internal.AnnotationScanner;
@@ -62,6 +64,7 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
 import net.neoforged.neoforge.event.ModifyDefaultComponentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import org.slf4j.Logger;
 
@@ -100,6 +103,7 @@ public class AnnoLib {
     private static final List<ScannedInterceptor> INTERCEPTORS = new ArrayList<>();
     private static final List<ScannedItemAttributes> ITEM_ATTRIBUTES = new ArrayList<>();
     private static final List<ScannedItemComponents> ITEM_COMPONENTS = new ArrayList<>();
+    private static final List<ScannedItemTooltip> ITEM_TOOLTIPS = new ArrayList<>();
     private static final Set<ResourceLocation> MISSING_ATTRIBUTES = ConcurrentHashMap.newKeySet();
     private static final Map<ResourceKey<? extends Registry<?>>, List<ScannedEntry>> BY_REGISTRY = new LinkedHashMap<>();
     private static final Map<Class<?>, ScannedEntry> BY_ANNOTATED_CLASS = new ConcurrentHashMap<>();
@@ -126,6 +130,7 @@ public class AnnoLib {
         modEventBus.addListener(this::onModifyDefaultComponents);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
         NeoForge.EVENT_BUS.addListener(AnnoLib::onItemAttributeModifier);
+        NeoForge.EVENT_BUS.addListener(this::onItemTooltip);
         if (FMLEnvironment.dist == Dist.CLIENT) {
             AnnoLibKeyMappings.install(modEventBus);
         }
@@ -195,6 +200,7 @@ public class AnnoLib {
             scanInterceptors();
             scanItemAttributes();
             scanItemComponents();
+            scanItemTooltips();
 
             for (ScannedEntry entry : ENTRIES) {
                 if (entry.isField()) {
@@ -411,6 +417,49 @@ public class AnnoLib {
         }
     }
 
+    private static void scanItemTooltips() {
+        ITEM_TOOLTIPS.clear();
+        for (AnnotationHit hit : AnnotationScan.index().find(ItemTooltip.class, ElementType.TYPE)) {
+            ItemTooltip annotation = hit.readAnnotation(ItemTooltip.class);
+            if (annotation == null) {
+                continue;
+            }
+            Class<?> type = hit.loadClass();
+            if (!ItemTooltipHandler.class.isAssignableFrom(type)) {
+                throw new AnnoLibException("@ItemTooltip class " + hit.source()
+                        + " must implement " + ItemTooltipHandler.class.getName());
+            }
+
+            ItemTooltipHandler handler;
+            try {
+                Constructor<?> constructor = type.getDeclaredConstructor();
+                if (!constructor.trySetAccessible()) {
+                    throw new AnnoLibException("Cannot access the no-arg constructor of " + hit.source());
+                }
+                handler = (ItemTooltipHandler) constructor.newInstance();
+            } catch (AnnoLibException e) {
+                throw e;
+            } catch (NoSuchMethodException e) {
+                throw new AnnoLibException("@ItemTooltip class " + hit.source()
+                        + " needs a no-arg constructor", e);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause() == null ? e : e.getCause();
+                throw new AnnoLibException("Constructor of " + hit.source() + " threw " + cause, cause);
+            } catch (ReflectiveOperationException e) {
+                throw new AnnoLibException("Cannot instantiate @ItemTooltip class " + hit.source(), e);
+            }
+
+            ITEM_TOOLTIPS.add(new ScannedItemTooltip(annotation.mods(), annotation.items(),
+                    parseTags(annotation.tags(), hit.ownerModId(), hit.source()),
+                    annotation.priority(), handler, hit.source()));
+        }
+        ITEM_TOOLTIPS.sort(Comparator.comparingInt(ScannedItemTooltip::priority).reversed()
+                .thenComparing(ScannedItemTooltip::source));
+        if (!ITEM_TOOLTIPS.isEmpty()) {
+            LOGGER.info("[AnnoLib] Loaded {} item tooltip handlers", ITEM_TOOLTIPS.size());
+        }
+    }
+
     private static List<ResourceLocation> parseTags(String[] tags, String defaultNamespace, String source) {
         List<ResourceLocation> result = new ArrayList<>();
         for (String raw : tags) {
@@ -467,6 +516,19 @@ public class AnnoLib {
     ) {
         private boolean matches(Item item) {
             return ItemMatcher.matches(mods, items, item);
+        }
+    }
+
+    private record ScannedItemTooltip(
+            String[] mods,
+            String[] items,
+            List<ResourceLocation> tags,
+            int priority,
+            ItemTooltipHandler handler,
+            String source
+    ) {
+        private boolean matches(ItemStack stack) {
+            return ItemMatcher.matches(mods, items, stack) && ItemMatcher.matchesTags(tags, stack);
         }
     }
 
@@ -533,6 +595,24 @@ public class AnnoLib {
                                                          ResourceLocation itemId, ModifierSpec spec) {
         return ResourceLocation.fromNamespaceAndPath(attributes.ownerModId(),
                 "item_attribute/" + itemId.getPath() + "_" + spec.attribute().getPath() + "_" + spec.index());
+    }
+
+    private void onItemTooltip(ItemTooltipEvent event) {
+        if (ITEM_TOOLTIPS.isEmpty()) {
+            return;
+        }
+        ItemStack stack = event.getItemStack();
+        for (ScannedItemTooltip tooltip : ITEM_TOOLTIPS) {
+            if (!tooltip.matches(stack)) {
+                continue;
+            }
+            try {
+                tooltip.handler().append(event);
+            } catch (Throwable throwable) {
+                LOGGER.error("[AnnoLib] ItemTooltipHandler {} failed for {}", tooltip.source(),
+                        BuiltInRegistries.ITEM.getKey(stack.getItem()), throwable);
+            }
+        }
     }
 
     private static void registerConfigs() {

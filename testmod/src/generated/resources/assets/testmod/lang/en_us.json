@@ -1,4 +1,5 @@
 {
+  "attribute.testmod.mana": "Mana",
   "block.testmod.ruby_block": "Block of Ruby",
   "block.testmod.ruby_fence": "Ruby Fence",
   "block.testmod.ruby_slab": "Ruby Slab",

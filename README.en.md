@@ -4,7 +4,7 @@
 
 An annotation-driven registration library for NeoForge **1.21.1**.
 
-- **AnnoLib** (`annolib`): annotations for registration, language/model datagen, creative tabs, spawn eggs, recipes, data maps, commands, key mappings, configs, network packets, registration interception, and item attributes/components.
+- **AnnoLib** (`annolib`): annotations for registration, language/model datagen, creative tabs, spawn eggs, recipes, data maps, commands, key mappings, configs, network packets, registration interception, item attributes, components, and tooltips.
 
 - Minecraft: **1.21.1**
 - NeoForge: **21.1.222+**
@@ -27,7 +27,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 - **Configs**: `@Config` registers `ModConfigSpec` instances on the owning mod container.
 - **Packets**: `@Packet` / `@PacketHandler` provide annotation-driven payload registration and codecs.
 - **Stable interception**: `@Intercept` adds before/after hooks to AnnoLib-managed entries; `@Register(factory = ...)` supports safe wrapping.
-- **Item attributes/components**: `@ItemAttributes` and `@ItemComponents` modify vanilla or modded items through NeoForge events.
+- **Item attributes/components/tooltips**: `@ItemAttributes` adds attributes through NeoForge events; `@ItemComponents` modifies default data components; `@ItemTooltip` appends descriptions through `ItemTooltipEvent`.
 - **Optional Mixin behaviors**: `annolib-mixin` adds `@MixinItemBehavior` interception for `Item.use` / `Item.useOn` on any item.
 - **Startup validation**: duplicate ids, invalid ids, non-static fields, null fields, missing constructors, and unknown registries fail with clear errors.
 
@@ -56,6 +56,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `@Intercept` | class | Intercept AnnoLib-managed entries with mod/id/registry filters and before/after hooks |
 | `@ItemAttributes` | class | Add attribute modifiers to any item through `ItemAttributeModifierEvent` |
 | `@ItemComponents` | class | Modify default data components of any item through `ModifyDefaultComponentsEvent` |
+| `@ItemTooltip` | class | Append tooltip lines to any item through `ItemTooltipEvent` |
 | `@MixinItemBehavior` | class | Optional Mixin module; intercept `Item.use` / `Item.useOn` on any item |
 
 ### Helper types
@@ -72,6 +73,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `EntryFactory` | Factory interface for `@Register(factory = ...)` |
 | `EntryFactoryContext` | Factory context: mod, id, registry, declared type |
 | `ItemComponentsHandler` | Component modifier callback for `@ItemComponents` |
+| `ItemTooltipHandler` | Tooltip append callback for `@ItemTooltip` |
 | `ItemUseHandler` | `Item.use` callback for `@MixinItemBehavior` |
 | `ItemUseOnHandler` | `Item.useOn` callback for `@MixinItemBehavior` |
 | `MixinUseContext` | Context for Mixin `Item.use` |
@@ -490,17 +492,31 @@ public static final Block RUBY_FENCE = ...;
 
 ### `@ItemAttributes`
 
-Add attribute modifiers to any registered item, including vanilla and modded items:
+Add attribute modifiers to any registered item, including vanilla and modded items. This example gives every sword in `#minecraft:swords` 2 attack damage and 10 points of a custom mana attribute:
 
 ```java
+// Register the custom attribute first; descriptionId uses attribute.<namespace>.<path>
+@Register("mana")
+@Translation(en = "Mana", zhCn = "魔力")
+public static final Attribute MANA = new RangedAttribute(
+        "attribute.testmod.mana", 0.0D, 0.0D, 1000.0D).setSyncable(true);
+
 @ItemAttributes(
-        items = "minecraft:diamond_sword",
-        value = @ItemAttributes.Modifier(
-                attribute = "minecraft:generic.attack_damage",
-                amount = 2.0,
-                operation = AttributeModifier.Operation.ADD_VALUE,
-                slot = EquipmentSlotGroup.MAINHAND
-        )
+        tags = "minecraft:swords",
+        value = {
+                @ItemAttributes.Modifier(
+                        attribute = "minecraft:generic.attack_damage",
+                        amount = 2.0,
+                        operation = AttributeModifier.Operation.ADD_VALUE,
+                        slot = EquipmentSlotGroup.MAINHAND
+                ),
+                @ItemAttributes.Modifier(
+                        attribute = "testmod:mana",
+                        amount = 10.0,
+                        operation = AttributeModifier.Operation.ADD_VALUE,
+                        slot = EquipmentSlotGroup.MAINHAND
+                )
+        }
 )
 public final class VanillaSwordTweaks {
 }
@@ -513,6 +529,33 @@ public final class VanillaSwordTweaks {
 - Applied at runtime through `ItemAttributeModifierEvent`; the item object is not replaced.
 - `tags` filtering runs during attribute queries, when item tags are loaded.
 - A missing attribute logs one warning and is skipped; it does not crash the client/server.
+
+### `@ItemTooltip`
+
+Append tooltip lines to any item through NeoForge's `ItemTooltipEvent`; no Mixin is needed:
+
+```java
+@ItemTooltip(tags = "minecraft:swords")
+public final class WeaponTooltip implements ItemTooltipHandler {
+    @Override
+    public void append(ItemTooltipEvent event) {
+        double mana = event.getItemStack().getAttributeModifiers().modifiers().stream()
+                .filter(entry -> entry.attribute().value() == ModAttributes.MANA)
+                .mapToDouble(entry -> entry.modifier().amount())
+                .sum();
+        if (mana > 0.0D) {
+            event.getToolTip().add(Component.translatable("attribute.testmod.mana")
+                    .append(Component.literal(": +" + mana)));
+        }
+    }
+}
+```
+
+- The class must implement `ItemTooltipHandler` and have a no-arg constructor.
+- `mods` / `items` / `tags` filter target items; `items` accepts a trailing `*` wildcard.
+- Higher `priority` values run first.
+- The handler can read the current item's attributes, components and data to build a dynamic description.
+- It only changes tooltips; it does not replace registry objects or item behavior.
 
 ### `@ItemComponents`
 
@@ -816,8 +859,7 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 - Item/block tags (`c:gems/ruby`, `c:storage_blocks/ruby`)
 - Shaped/shapeless recipe generation
 - Fuel/compost data maps (`ruby` / `ruby_apple`) and block flammability (`ruby_fence`)
-- `@ItemAttributes` adding attack damage to a vanilla diamond sword
-- `@ItemComponents` changing the vanilla apple stack size
+- `@ItemAttributes` adds attack damage and custom `testmod:mana` to `#minecraft:swords`; `@ItemTooltip` shows the mana; `@ItemComponents` changes the vanilla apple stack size
 - `annolib-mixin` intercepting `Item.use` / `Item.useOn` on a diamond sword
 - `@Tag(targets = ...)` adding vanilla diamond/emerald to `c:gems`
 - `/ruby` command and `key.testmod.ruby` key mapping
@@ -835,13 +877,14 @@ Verified on the development machine:
 - `gradlew.bat build` succeeds
 - `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless recipes, and fuel/compost data maps
 - `testmod/validate-datagen.ps1` checks 56 generated files and contents; all pass
-- Server `TestAudit` checks 29 registration/tag/recipe/data-map/attribute/component/command/config/Mixin items; 29/29 pass
+- Server `TestAudit` checks 31 registration/tag/recipe/data-map/attribute/component/tooltip/command/config/Mixin items; 31/31 pass
 - A locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
-- Client `TestClientAudit` checks 8 key mapping/creative tab/resource/lang/config items; 8/8 pass
+- Client `TestClientAudit` checks 9 key mapping/creative tab/resource/lang/config/tooltip items; 9/9 pass
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
 - `@ItemComponents` sets the vanilla apple max stack to 16
-- `@ItemAttributes` adds +2 attack damage to the vanilla diamond sword
+- `@ItemAttributes` adds +2 attack damage and +10 mana to both `minecraft:diamond_sword` and `minecraft:iron_sword`
+- The client tooltip for `minecraft:diamond_sword` contains `Mana: +10`
 - `runData` writes `data/c/tags/item/gems.json` with `minecraft:diamond` and `minecraft:emerald`
 - `/ruby` is registered and executes successfully
 - `key.testmod.ruby` is registered on the client and the game enters the world normally
@@ -886,8 +929,9 @@ gradlew.bat :testmod:runClient
 | `@Config` | config loaded with correct boolean and numeric values |
 | `@Packet` / `@PacketHandler` | client receives `pong: hello from client` |
 | `@Intercept` | before/after hooks execute; factory field matches registry object |
-| `@ItemAttributes` | vanilla diamond sword has a +2 attack damage modifier |
+| `@ItemAttributes` | diamond and iron swords in `#minecraft:swords` have +2 attack damage and +10 mana modifiers |
 | `@ItemComponents` | vanilla apple max stack is 16 |
+| `@ItemTooltip` | diamond sword tooltip contains `Mana: +10` |
 | `@MixinItemBehavior` | `Item.use` / `Item.useOn` are intercepted for a diamond sword, and `null` passes through correctly |
 
 ## License

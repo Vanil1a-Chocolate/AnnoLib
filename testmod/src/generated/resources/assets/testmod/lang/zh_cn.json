@@ -1,4 +1,5 @@
 {
+  "attribute.testmod.mana": "魔力",
   "block.testmod.ruby_block": "红宝石块",
   "block.testmod.ruby_fence": "红宝石栅栏",
   "block.testmod.ruby_slab": "红宝石台阶",

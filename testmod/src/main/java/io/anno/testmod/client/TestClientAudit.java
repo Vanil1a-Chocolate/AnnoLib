@@ -6,13 +6,19 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import org.slf4j.Logger;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Client-side audit for resources and registrations that only exist on the
@@ -59,6 +65,10 @@ public final class TestClientAudit {
                 ResourceLocation.fromNamespaceAndPath("testmod", "lang/zh_cn.json")).isPresent());
 
         check("config.client", TestConfig.SPEC.isLoaded() && TestConfig.RUBY_ENABLED.get());
+
+        List<Component> tooltip = new ItemStack(Items.DIAMOND_SWORD).getTooltipLines(
+                Item.TooltipContext.EMPTY, null, TooltipFlag.Default.NORMAL);
+        check("item_tooltip", tooltip.stream().anyMatch(line -> line.getString().contains("+10")));
 
         LOGGER.info("[test-audit-client] {} passed, {} failed", passed, failed);
         if (failed > 0) {

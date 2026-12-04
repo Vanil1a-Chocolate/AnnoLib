@@ -9,6 +9,7 @@ import io.anno.annolib.api.ItemComponents;
 import io.anno.annolib.api.KeyMapping;
 import io.anno.annolib.api.Register;
 import io.anno.annolib.api.Tag;
+import io.anno.annolib.api.ItemTooltip;
 import io.anno.annolib.api.network.Packet;
 import io.anno.annolib.api.network.PacketHandler;
 import io.scannerlib.api.ScanAnnotations;
@@ -20,7 +21,7 @@ import io.scannerlib.api.ScanAnnotations;
  */
 @ScanAnnotations({Register.class, CreativeTab.class, Packet.class, PacketHandler.class,
         Command.class, KeyMapping.class, Config.class, Intercept.class,
-        ItemAttributes.class, ItemComponents.class, Tag.class})
+        ItemAttributes.class, ItemComponents.class, Tag.class, ItemTooltip.class})
 final class AnnoLibScanDeclarations {
     private AnnoLibScanDeclarations() {
     }

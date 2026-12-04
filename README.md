@@ -4,7 +4,7 @@
 
 面向 NeoForge **1.21.1** 的注解驱动注册库。
 
-- **AnnoLib**（`annolib`）：通过注解完成注册、语言/模型 datagen、创造栏、刷怪蛋、配方、数据映射、命令、按键、配置、网络包和注册拦截。
+- **AnnoLib**（`annolib`）：通过注解完成注册、语言/模型 datagen、创造栏、刷怪蛋、配方、数据映射、命令、按键、配置、网络包、注册拦截、物品属性、组件和 tooltip。
 
 - Minecraft: **1.21.1**
 - NeoForge: **21.1.222**
@@ -29,7 +29,7 @@
 - **命令与按键**：`@Command` 自动注册服务端命令，`@KeyMapping` 自动注册客户端按键绑定。
 - **配置注册**：`@Config` 自动把 `ModConfigSpec` 注册到所属模组的配置容器。
 - **稳定注册拦截**：`@Intercept` 对 AnnoLib 管理的条目执行注册前/后钩子；`@Register(factory = ...)` 支持安全包装，避免产生未注册的 intrusive holder。
-- **物品属性与组件**：`@ItemAttributes` 通过 NeoForge 属性事件给任意物品加属性；`@ItemComponents` 修改任意物品的默认数据组件。
+- **物品属性、组件与描述**：`@ItemAttributes` 通过 NeoForge 属性事件给任意物品加属性；`@ItemComponents` 修改任意物品的默认数据组件；`@ItemTooltip` 通过 `ItemTooltipEvent` 给任意物品追加描述。
 - **可选 Mixin 行为扩展**：`annolib-mixin` 通过 `@MixinItemBehavior` 拦截任意物品的 `Item.use` / `Item.useOn`。
 - **创造栏**：`@CreativeTab` 定义创造栏，`@Register(tab = "...")` 把条目加进去；也可以直接加到原版栏。
 - **注解网络包**：`@Packet` / `@PacketHandler` 自动注册 NeoForge payload、自动编解码、提供发送辅助，减少每个包手写 `RegisterPayloadHandlersEvent` 的样板代码。
@@ -60,6 +60,7 @@
 | `@Intercept` | 类 | 拦截 AnnoLib 管理的条目，支持按 mod / id / registry 过滤，提供注册前/后钩子 |
 | `@ItemAttributes` | 类 | 通过 `ItemAttributeModifierEvent` 给任意物品添加属性修饰符 |
 | `@ItemComponents` | 类 | 通过 `ModifyDefaultComponentsEvent` 修改任意物品的默认数据组件 |
+| `@ItemTooltip` | 类 | 通过 `ItemTooltipEvent` 给任意物品追加 tooltip 描述 |
 | `@MixinItemBehavior` | 类 | 可选 Mixin 模块；拦截任意物品的 `Item.use` / `Item.useOn` |
 
 ### 辅助类型
@@ -76,6 +77,7 @@
 | `EntryFactory` | `@Register(factory = ...)` 使用的工厂接口 |
 | `EntryFactoryContext` | 工厂上下文：mod、id、注册表、声明类型 |
 | `ItemComponentsHandler` | `@ItemComponents` 类的组件修改回调接口 |
+| `ItemTooltipHandler` | `@ItemTooltip` 类的描述追加回调接口 |
 | `ItemUseHandler` | `@MixinItemBehavior` 的 `Item.use` 回调接口 |
 | `ItemUseOnHandler` | `@MixinItemBehavior` 的 `Item.useOn` 回调接口 |
 | `MixinUseContext` | Mixin `Item.use` 上下文 |
@@ -492,17 +494,31 @@ public static final Block RUBY_FENCE = ...;
 
 ### `@ItemAttributes`
 
-给任意已注册物品添加属性修饰符，包括原版和其他模组的物品：
+给任意已注册物品添加属性修饰符，包括原版和其他模组的物品。下面的例子给 `#minecraft:swords` 中的每把剑加 2 点攻击力和 10 点自定义魔力：
 
 ```java
+// 先注册自定义属性；descriptionId 使用 attribute.<namespace>.<path>
+@Register("mana")
+@Translation(en = "Mana", zhCn = "魔力")
+public static final Attribute MANA = new RangedAttribute(
+        "attribute.testmod.mana", 0.0D, 0.0D, 1000.0D).setSyncable(true);
+
 @ItemAttributes(
-        items = "minecraft:diamond_sword",
-        value = @ItemAttributes.Modifier(
-                attribute = "minecraft:generic.attack_damage",
-                amount = 2.0,
-                operation = AttributeModifier.Operation.ADD_VALUE,
-                slot = EquipmentSlotGroup.MAINHAND
-        )
+        tags = "minecraft:swords",
+        value = {
+                @ItemAttributes.Modifier(
+                        attribute = "minecraft:generic.attack_damage",
+                        amount = 2.0,
+                        operation = AttributeModifier.Operation.ADD_VALUE,
+                        slot = EquipmentSlotGroup.MAINHAND
+                ),
+                @ItemAttributes.Modifier(
+                        attribute = "testmod:mana",
+                        amount = 10.0,
+                        operation = AttributeModifier.Operation.ADD_VALUE,
+                        slot = EquipmentSlotGroup.MAINHAND
+                )
+        }
 )
 public final class VanillaSwordTweaks {
 }
@@ -515,6 +531,33 @@ public final class VanillaSwordTweaks {
 - 通过 `ItemAttributeModifierEvent` 在运行时添加，不替换物品对象，支持原版和其他模组物品。
 - `tags` 过滤在属性查询时执行，此时物品 tag 已加载。
 - 属性不存在时记录一次警告并跳过，不会导致客户端/服务端崩溃。
+
+### `@ItemTooltip`
+
+给任意物品追加 tooltip 行，使用 NeoForge 的 `ItemTooltipEvent`，不需要 Mixin：
+
+```java
+@ItemTooltip(tags = "minecraft:swords")
+public final class WeaponTooltip implements ItemTooltipHandler {
+    @Override
+    public void append(ItemTooltipEvent event) {
+        double mana = event.getItemStack().getAttributeModifiers().modifiers().stream()
+                .filter(entry -> entry.attribute().value() == ModAttributes.MANA)
+                .mapToDouble(entry -> entry.modifier().amount())
+                .sum();
+        if (mana > 0.0D) {
+            event.getToolTip().add(Component.translatable("attribute.testmod.mana")
+                    .append(Component.literal(": +" + mana)));
+        }
+    }
+}
+```
+
+- 类必须实现 `ItemTooltipHandler` 并提供无参构造。
+- `mods` / `items` / `tags` 过滤目标物品；`items` 支持末尾 `*` 通配。
+- `priority` 数值越大越先执行。
+- 可以读取当前物品的属性、组件和 NBT，再动态生成描述。
+- 只修改 tooltip，不改变物品注册对象或行为。
 
 ### `@ItemComponents`
 
@@ -818,7 +861,7 @@ AnnoLib.allTabs();
 - item/block tag 生成（`c:gems/ruby`、`c:storage_blocks/ruby`）
 - 有序/无序合成配方生成
 - 燃料 / 堆肥数据映射（`ruby` / `ruby_apple`）和方块燃烧属性（`ruby_fence`）
-- `@ItemAttributes` 给原版钻石剑加攻击力，`@ItemComponents` 修改原版苹果堆叠数
+- `@ItemAttributes` 给 `#minecraft:swords` 加攻击力和自定义 `testmod:mana` 属性，`@ItemTooltip` 显示魔力，`@ItemComponents` 修改原版苹果堆叠数
 - `annolib-mixin` 拦截 `Item.use` / `Item.useOn`（测试模组用钻石剑验证）
 - `@Tag(targets = ...)` 把原版钻石/绿宝石加入 `c:gems`
 - 注解命令 `/ruby` 和客户端按键 `key.testmod.ruby`
@@ -836,13 +879,14 @@ AnnoLib.allTabs();
 - `gradlew.bat build` 构建通过
 - `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless 配方和燃料/堆肥数据映射
 - `testmod/validate-datagen.ps1` 检查 56 项生成文件和内容，全部通过
-- 服务端 `TestAudit` 检查 29 项注册、tag、配方、数据映射、属性、组件、命令、配置和 Mixin 行为，29/29 通过
+- 服务端 `TestAudit` 检查 31 项注册、tag、配方、数据映射、属性、组件、描述、命令、配置和 Mixin 行为，31/31 通过
 - 使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
-- 客户端 `TestClientAudit` 检查 8 项按键、创造栏、资源、lang 和配置，8/8 通过
+- 客户端 `TestClientAudit` 检查 9 项按键、创造栏、资源、lang、配置和 tooltip，9/9 通过
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
-- 服务端日志确认 `@ItemAttributes` 给 `minecraft:diamond_sword` 添加了 `+2` 攻击力修饰符
+- 服务端日志确认 `@ItemAttributes` 给 `minecraft:diamond_sword` 和 `minecraft:iron_sword` 添加了 `+2` 攻击力和 `+10` 魔力修饰符
+- 客户端 tooltip 确认 `minecraft:diamond_sword` 显示 `魔力: +10`
 - `runData` 生成 `data/c/tags/item/gems.json`，包含 `minecraft:diamond` 和 `minecraft:emerald`
 - 服务端日志确认注册并执行命令 `/ruby`
 - 客户端日志确认注册按键 `key.testmod.ruby`，并正常进入世界
@@ -889,8 +933,9 @@ gradlew.bat :testmod:runClient
 | `@Config` | 配置已加载，布尔和数值项正确 |
 | `@Packet` / `@PacketHandler` | 客户端登录发送请求，客户端收到 `pong: hello from client` |
 | `@Intercept` | before/after 均执行，factory 字段和注册对象一致 |
-| `@ItemAttributes` | 原版钻石剑存在 +2 攻击力 modifier |
+| `@ItemAttributes` | `#minecraft:swords` 的钻石剑/铁剑存在 +2 攻击力和 +10 魔力 modifier |
 | `@ItemComponents` | 原版苹果最大堆叠为 16 |
+| `@ItemTooltip` | 钻石剑 tooltip 包含 `魔力: +10` |
 | `@MixinItemBehavior` | `Item.use` / `Item.useOn` 对钻石剑完成拦截，`null` 时正确 pass-through |
 
 ## 许可
