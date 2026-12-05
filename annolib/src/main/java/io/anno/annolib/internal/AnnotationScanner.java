@@ -1,5 +1,6 @@
 package io.anno.annolib.internal;
 
+import io.anno.annolib.api.AnimatedTexture;
 import io.anno.annolib.api.Compostable;
 import io.anno.annolib.api.CookingRecipe;
 import io.anno.annolib.api.CreativeTab;
@@ -9,11 +10,13 @@ import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Lang;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
+import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.api.ShapedRecipe;
 import io.anno.annolib.api.ShapelessRecipe;
 import io.anno.annolib.api.SpawnEgg;
 import io.anno.annolib.api.StonecuttingRecipe;
 import io.anno.annolib.api.Tag;
+import io.anno.annolib.api.Texture;
 import io.anno.annolib.api.Translation;
 import io.scannerlib.api.AnnotationHit;
 import io.scannerlib.api.AnnotationIndex;
@@ -98,6 +101,8 @@ public final class AnnotationScanner {
         }
         Translation translation = hit.readAnnotation(Translation.class);
         Model model = hit.readAnnotation(Model.class);
+        Texture texture = hit.readAnnotation(Texture.class);
+        AnimatedTexture animatedTexture = hit.readAnnotation(AnimatedTexture.class);
         Tag tag = hit.readAnnotation(Tag.class);
         ShapedRecipe shapedRecipe = hit.readAnnotation(ShapedRecipe.class);
         ShapelessRecipe shapelessRecipe = hit.readAnnotation(ShapelessRecipe.class);
@@ -180,6 +185,12 @@ public final class AnnotationScanner {
                 ? null : register.factory();
         ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
         ScannedEntry.ModelData modelData = ScannedEntry.ModelData.from(model);
+        if (texture != null && animatedTexture != null) {
+            throw new AnnoLibException("@Texture and @AnimatedTexture cannot be used together on " + hit.source());
+        }
+        ScannedEntry.TextureData textureData = readTextureData(texture, namespace, path, declaredType, hit.source());
+        ScannedEntry.AnimatedTextureData animatedTextureData = readAnimatedTextureData(
+                animatedTexture, namespace, path, declaredType, hit.source());
         List<ScannedEntry.TagData> tagData = ScannedEntry.TagData.from(tag, hit.source());
         List<ScannedEntry.RecipeData> recipeData = ScannedEntry.RecipeData.from(
                 shapedRecipe, shapelessRecipe, namespace, path, hit.source());
@@ -193,8 +204,9 @@ public final class AnnotationScanner {
 
         return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
-                register.tab().trim(), register.blockItem(), factoryClass, modelData, translationData, tagData,
-                recipeData, spawnEggData, fuelData, compostableData, flammableData);
+                register.tab().trim(), register.blockItem(), factoryClass, modelData, textureData,
+                animatedTextureData, translationData, tagData, recipeData, spawnEggData, fuelData,
+                compostableData, flammableData);
     }
 
     private static List<ScannedLang> readLangs(AnnotationHit hit) {
@@ -278,6 +290,133 @@ public final class AnnotationScanner {
                         + recipe.source() + " and " + previous.source());
             }
         }
+    }
+
+    private static ScannedEntry.TextureData readTextureData(Texture texture, String namespace, String path,
+                                                            Class<?> declaredType, String source) {
+        if (texture == null) {
+            return null;
+        }
+        String textureSource = normalizeSource(texture.source());
+        if (textureSource.isEmpty()) {
+            throw new AnnoLibException("@Texture source must not be empty on " + source);
+        }
+        ResourceLocation target = resolveTextureTarget(texture.target(), namespace, path,
+                declaredType, source, "@Texture");
+        return new ScannedEntry.TextureData(textureSource, target);
+    }
+
+    private static ScannedEntry.AnimatedTextureData readAnimatedTextureData(
+            AnimatedTexture annotation, String namespace, String path,
+            Class<?> declaredType, String source) {
+        if (annotation == null) {
+            return null;
+        }
+        if (annotation.frametime() < 1) {
+            throw new AnnoLibException("@AnimatedTexture frametime must be at least 1 on " + source);
+        }
+
+        List<String> frames = new ArrayList<>();
+        for (String raw : annotation.frames()) {
+            String frame = normalizeSource(raw);
+            if (frame.isEmpty()) {
+                throw new AnnoLibException("@AnimatedTexture frame path must not be empty on " + source);
+            }
+            frames.add(frame);
+        }
+        String strip = normalizeSource(annotation.strip());
+        if (!frames.isEmpty() && !strip.isEmpty()) {
+            throw new AnnoLibException("@AnimatedTexture cannot set both frames and strip on " + source);
+        }
+
+        ResourceLocation target = resolveTextureTarget(annotation.target(), namespace, path,
+                declaredType, source, "@AnimatedTexture");
+        return new ScannedEntry.AnimatedTextureData(frames, strip, target,
+                annotation.frametime(), annotation.interpolate());
+    }
+
+    private static String normalizeSource(String raw) {
+        String value = raw == null ? "" : raw.trim().replace('\\', '/');
+        while (value.startsWith("/")) {
+            value = value.substring(1);
+        }
+        return value;
+    }
+
+    private static ResourceLocation resolveTextureTarget(String raw, String namespace, String path,
+                                                         Class<?> declaredType, String source,
+                                                         String annotation) {
+        String value = normalizeSource(raw);
+        if (value.isEmpty()) {
+            String folder = defaultTextureFolder(declaredType);
+            if (folder == null) {
+                throw new AnnoLibException(annotation + " on " + source
+                        + " cannot infer a texture folder; set target explicitly");
+            }
+            return ResourceLocation.fromNamespaceAndPath(namespace, folder + "/" + path);
+        }
+        if (value.contains("..")) {
+            throw new AnnoLibException(annotation + " target must not contain '..': \"" + raw
+                    + "\" on " + source);
+        }
+
+        String targetNamespace = namespace;
+        String targetPath = value;
+        if (value.startsWith("assets/")) {
+            String[] parts = value.split("/", 3);
+            if (parts.length < 3) {
+                throw new AnnoLibException(annotation + " target must be assets/<namespace>/textures/<path>: \""
+                        + raw + "\" on " + source);
+            }
+            targetNamespace = parts[1];
+            targetPath = parts[2];
+        } else if (value.contains(":")) {
+            ResourceLocation parsed;
+            try {
+                parsed = ResourceLocation.parse(value);
+            } catch (Exception e) {
+                throw new AnnoLibException("Invalid " + annotation + " target \"" + raw + "\" on " + source, e);
+            }
+            targetNamespace = parsed.getNamespace();
+            targetPath = parsed.getPath();
+        }
+        if (targetPath.startsWith("textures/")) {
+            targetPath = targetPath.substring("textures/".length());
+        }
+        if (targetPath.endsWith(".png")) {
+            targetPath = targetPath.substring(0, targetPath.length() - ".png".length());
+        }
+        if (targetPath.isEmpty()) {
+            throw new AnnoLibException(annotation + " target is empty on " + source);
+        }
+        if (!targetPath.contains("/")) {
+            String folder = defaultTextureFolder(declaredType);
+            if (folder == null) {
+                throw new AnnoLibException(annotation + " target needs a folder, for example item/"
+                        + targetPath + ", on " + source);
+            }
+            targetPath = folder + "/" + targetPath;
+        }
+
+        try {
+            return ResourceLocation.fromNamespaceAndPath(targetNamespace, targetPath);
+        } catch (Exception e) {
+            throw new AnnoLibException("Invalid " + annotation + " target \"" + raw + "\" on " + source, e);
+        }
+    }
+
+    private static String defaultTextureFolder(Class<?> declaredType) {
+        RegistryType type = RegistryType.infer(declaredType);
+        if (type == null) {
+            return null;
+        }
+        return switch (type.registryKey().location().getPath()) {
+            case "item" -> "item";
+            case "block" -> "block";
+            case "entity_type" -> "entity";
+            case "particle_type" -> "particle";
+            default -> null;
+        };
     }
 
     private static ScannedTab readTab(AnnotationHit hit) {

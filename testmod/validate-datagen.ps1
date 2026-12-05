@@ -31,6 +31,8 @@ $files = @(
     'assets/testmod/models/item/ruby_sword.json',
     'assets/testmod/models/item/ruby_sword_field.json',
     'assets/testmod/models/item/ruby_wrapped.json',
+    'assets/testmod/models/item/ruby_copied.json',
+    'assets/testmod/models/item/ruby_animated.json',
     'assets/testmod/models/item/ruby_cow_spawn_egg.json',
     'assets/testmod/models/item/ruby_stairs.json',
     'assets/testmod/models/item/ruby_slab.json',
@@ -49,6 +51,9 @@ $files = @(
     'assets/testmod/models/block/ruby_fence_post.json',
     'assets/testmod/models/block/ruby_fence_side.json',
     'assets/testmod/models/block/ruby_fence_inventory.json',
+    'assets/testmod/textures/item/ruby_copied.png',
+    'assets/testmod/textures/item/ruby_animated.png',
+    'assets/testmod/textures/item/ruby_animated.png.mcmeta',
     'data/testmod/recipe/ruby.json',
     'data/testmod/recipe/ruby_block.json',
     'data/testmod/recipe/redstone_from_ruby_smelting.json',
@@ -106,6 +111,19 @@ $fenceItem = ReadJson 'assets/testmod/models/item/ruby_fence.json'
 $eggItem = ReadJson 'assets/testmod/models/item/ruby_cow_spawn_egg.json'
 Check 'item model:fence inventory parent' ($fenceItem.parent -eq 'testmod:block/ruby_fence_inventory')
 Check 'item model:spawn egg parent' ($eggItem.parent -eq 'minecraft:item/template_spawn_egg')
+
+Add-Type -AssemblyName System.Drawing
+$staticSource = Join-Path $root 'testmod/src/main/resources/assets/testmod/textures/item/ruby.png'
+$staticGenerated = Join-Path $base 'assets/testmod/textures/item/ruby_copied.png'
+Check 'texture:static copied' ((Get-FileHash $staticSource).Hash -eq (Get-FileHash $staticGenerated).Hash)
+$animatedPath = Join-Path $base 'assets/testmod/textures/item/ruby_animated.png'
+$animatedImage = [System.Drawing.Image]::FromFile($animatedPath)
+Check 'texture:animated size' ($animatedImage.Width -eq 16 -and $animatedImage.Height -eq 32)
+$animatedImage.Dispose()
+$animatedMeta = ReadJson 'assets/testmod/textures/item/ruby_animated.png.mcmeta'
+Check 'texture:animated mcmeta' (
+    $animatedMeta.animation.frametime -eq 10 -and
+    ($animatedMeta.animation.frames -join ',') -eq '0,1')
 
 $shaped = ReadJson 'data/testmod/recipe/ruby_block.json'
 $shapeless = ReadJson 'data/testmod/recipe/ruby.json'

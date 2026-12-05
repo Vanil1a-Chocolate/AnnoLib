@@ -1,11 +1,13 @@
 package io.anno.testmod;
 
+import io.anno.annolib.api.AnimatedTexture;
 import io.anno.annolib.api.Compostable;
 import io.anno.annolib.api.Fuel;
 import io.anno.annolib.api.Model;
 import io.anno.annolib.api.Register;
 import io.anno.annolib.api.ShapelessRecipe;
 import io.anno.annolib.api.Tag;
+import io.anno.annolib.api.Texture;
 import io.anno.annolib.api.Translation;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
@@ -38,4 +40,22 @@ public final class ModItems {
     @Translation(en = "Wrapped Ruby", zhCn = "包装红宝石")
     @Model(texture = "item/ruby")
     public static Item RUBY_WRAPPED;
+
+    @Register("ruby_copied")
+    @Translation(en = "Copied Ruby", zhCn = "复制红宝石")
+    @Model
+    @Texture(source = "assets/testmod/textures/item/ruby.png")
+    public static final Item RUBY_COPIED = new Item(new Item.Properties());
+
+    @Register("ruby_animated")
+    @Translation(en = "Animated Ruby", zhCn = "动态红宝石")
+    @Model
+    @AnimatedTexture(
+            frames = {
+                    "assets/testmod/textures/item/ruby.png",
+                    "assets/testmod/textures/item/ruby_apple.png"
+            },
+            frametime = 10
+    )
+    public static final Item RUBY_ANIMATED = new Item(new Item.Properties());
 }

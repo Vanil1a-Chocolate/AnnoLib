@@ -1,7 +1,9 @@
 package io.anno.annolib.client;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.common.hash.Hashing;
 import io.anno.annolib.AnnoLib;
 import io.anno.annolib.api.CookingRecipe;
 import io.anno.annolib.api.ModelType;
@@ -54,6 +56,10 @@ import net.neoforged.neoforge.registries.datamaps.builtin.Compostable;
 import net.neoforged.neoforge.registries.datamaps.builtin.FurnaceFuel;
 import net.neoforged.neoforge.registries.datamaps.builtin.NeoForgeDataMaps;
 
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.Reader;
 import java.lang.annotation.ElementType;
 import java.nio.charset.StandardCharsets;
@@ -68,6 +74,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import javax.imageio.ImageIO;
 
 /**
  * Generates language files, item models and block models for annotated entries.
@@ -107,6 +114,7 @@ public final class AnnoLibData {
             addDataMaps(event, output, modId, entries);
         }
         if (event.includeClient()) {
+            addTextures(event, output, modId, entries, existing);
             addLanguages(event, output, modId, entries, tabs, langs);
             addModels(event, output, modId, entries, existing);
         }
@@ -121,6 +129,17 @@ public final class AnnoLibData {
             return;
         }
         event.addProvider(new AnnoRecipeProvider(output, event.getLookupProvider(), modId, recipeEntries, standalone));
+    }
+
+    private static void addTextures(GatherDataEvent event, PackOutput output, String modId,
+                                    List<ScannedEntry> entries, ExistingFileHelper existing) {
+        List<ScannedEntry> textureEntries = entries.stream()
+                .filter(entry -> entry.texture() != null || entry.animatedTexture() != null)
+                .toList();
+        if (textureEntries.isEmpty()) {
+            return;
+        }
+        event.addProvider(new AnnoTextureProvider(output, modId, textureEntries, existing));
     }
 
     private static void addDataMaps(GatherDataEvent event, PackOutput output, String modId,
@@ -589,6 +608,12 @@ public final class AnnoLibData {
     static ResourceLocation resolveTexture(ScannedEntry entry, String folder) {
         String raw = entry.model().texture();
         if (raw == null || raw.isBlank()) {
+            if (entry.texture() != null) {
+                return entry.texture().target();
+            }
+            if (entry.animatedTexture() != null) {
+                return entry.animatedTexture().target();
+            }
             return ResourceLocation.fromNamespaceAndPath(entry.namespace(), folder + "/" + entry.path());
         }
         if (raw.startsWith("textures/")) {
@@ -610,12 +635,199 @@ public final class AnnoLibData {
         }
     }
 
+    private static boolean textureWillBeGenerated(ScannedEntry entry) {
+        if (entry.texture() != null) {
+            return true;
+        }
+        return entry.animatedTexture() != null && entry.animatedTexture().generatesTexture();
+    }
+
     private static boolean textureExists(ExistingFileHelper existing, ResourceLocation texture) {
         return existing.exists(texture, PackType.CLIENT_RESOURCES, ".png", "textures");
     }
 
     private static ResourceLocation modelPath(ResourceLocation id, String folder) {
         return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), folder + "/" + id.getPath());
+    }
+
+    private static final class AnnoTextureProvider implements DataProvider {
+        private final String name;
+        private final Path outputRoot;
+        private final Path resourceRoot;
+        private final List<ScannedEntry> entries;
+        private final ExistingFileHelper existing;
+
+        private AnnoTextureProvider(PackOutput output, String modId, List<ScannedEntry> entries,
+                                    ExistingFileHelper existing) {
+            this.name = "AnnoLib Textures: " + modId;
+            this.outputRoot = output.getOutputFolder(PackOutput.Target.RESOURCE_PACK);
+            this.resourceRoot = findResourceRoot(output);
+            this.entries = entries;
+            this.existing = existing;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public CompletableFuture<?> run(CachedOutput cache) {
+            try {
+                for (ScannedEntry entry : entries) {
+                    if (entry.texture() != null) {
+                        writeStatic(entry, cache);
+                    }
+                    if (entry.animatedTexture() != null) {
+                        writeAnimated(entry, cache);
+                    }
+                }
+            } catch (IOException e) {
+                throw new AnnoLibException("Failed to generate textures for " + name, e);
+            }
+            return CompletableFuture.completedFuture(null);
+        }
+
+        private void writeStatic(ScannedEntry entry, CachedOutput cache) throws IOException {
+            ScannedEntry.TextureData texture = entry.texture();
+            Path source = sourcePath(texture.source(), entry);
+            byte[] bytes = Files.readAllBytes(source);
+            assertPng(bytes, source, entry);
+            write(targetPath(texture.target()), bytes, cache);
+            existing.trackGenerated(texture.target(), PackType.CLIENT_RESOURCES, ".png", "textures");
+        }
+
+        private void writeAnimated(ScannedEntry entry, CachedOutput cache) throws IOException {
+            ScannedEntry.AnimatedTextureData animated = entry.animatedTexture();
+            Path target = targetPath(animated.target());
+            if (!animated.frames().isEmpty()) {
+                List<BufferedImage> frames = new ArrayList<>();
+                for (String frame : animated.frames()) {
+                    Path framePath = sourcePath(frame, entry);
+                    BufferedImage image = ImageIO.read(framePath.toFile());
+                    if (image == null) {
+                        throw new AnnoLibException("Cannot read texture frame " + framePath
+                                + " on " + entry.source());
+                    }
+                    frames.add(image);
+                }
+
+                int width = frames.getFirst().getWidth();
+                int height = frames.getFirst().getHeight();
+                if (width != height) {
+                    throw new AnnoLibException("Animated texture frames must be square on " + entry.source());
+                }
+                for (BufferedImage frame : frames) {
+                    if (frame.getWidth() != width || frame.getHeight() != height) {
+                        throw new AnnoLibException("Animated texture frames must have the same size on "
+                                + entry.source());
+                    }
+                }
+
+                BufferedImage strip = new BufferedImage(width, height * frames.size(), BufferedImage.TYPE_INT_ARGB);
+                Graphics2D graphics = strip.createGraphics();
+                try {
+                    for (int i = 0; i < frames.size(); i++) {
+                        graphics.drawImage(frames.get(i), 0, i * height, null);
+                    }
+                } finally {
+                    graphics.dispose();
+                }
+
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                if (!ImageIO.write(strip, "png", out)) {
+                    throw new AnnoLibException("Cannot encode animated texture for " + entry.source());
+                }
+                write(target, out.toByteArray(), cache);
+                writeMcmeta(target, animated.frametime(), animated.interpolate(), frames.size(), cache);
+                existing.trackGenerated(animated.target(), PackType.CLIENT_RESOURCES, ".png", "textures");
+            } else if (!animated.strip().isEmpty()) {
+                Path source = sourcePath(animated.strip(), entry);
+                byte[] bytes = Files.readAllBytes(source);
+                assertPng(bytes, source, entry);
+                write(target, bytes, cache);
+                writeMcmeta(target, animated.frametime(), animated.interpolate(), -1, cache);
+                existing.trackGenerated(animated.target(), PackType.CLIENT_RESOURCES, ".png", "textures");
+            } else {
+                writeMcmeta(target, animated.frametime(), animated.interpolate(), -1, cache);
+            }
+        }
+
+        private Path sourcePath(String raw, ScannedEntry entry) {
+            String value = raw.replace('\\', '/');
+            if (value.contains("..")) {
+                throw new AnnoLibException("Texture source must not contain '..': \"" + raw
+                        + "\" on " + entry.source());
+            }
+            Path direct = resourceRoot.resolve(value).normalize();
+            if (Files.isRegularFile(direct)) {
+                return direct;
+            }
+            Path parent = resourceRoot.getParent();
+            Path animations = (parent == null ? resourceRoot : parent)
+                    .resolve("animations").resolve(value).normalize();
+            if (Files.isRegularFile(animations)) {
+                return animations;
+            }
+            throw new AnnoLibException("Texture source not found: " + raw + " (tried "
+                    + direct + " and " + animations + ") on " + entry.source());
+        }
+
+        private void writeMcmeta(Path target, int frametime, boolean interpolate,
+                                 int frameCount, CachedOutput cache) throws IOException {
+            JsonObject animation = new JsonObject();
+            animation.addProperty("frametime", frametime);
+            if (interpolate) {
+                animation.addProperty("interpolate", true);
+            }
+            if (frameCount > 0) {
+                JsonArray frames = new JsonArray();
+                for (int i = 0; i < frameCount; i++) {
+                    frames.add(i);
+                }
+                animation.add("frames", frames);
+            }
+            JsonObject root = new JsonObject();
+            root.add("animation", animation);
+            byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
+            write(target.resolveSibling(target.getFileName() + ".mcmeta"), bytes, cache);
+        }
+
+        private void write(Path path, byte[] bytes, CachedOutput cache) throws IOException {
+            cache.writeIfNeeded(path, bytes, Hashing.sha1().hashBytes(bytes));
+        }
+
+        private static void assertPng(byte[] bytes, Path path, ScannedEntry entry) {
+            if (bytes.length < 8
+                    || (bytes[0] & 0xFF) != 0x89
+                    || bytes[1] != 'P' || bytes[2] != 'N' || bytes[3] != 'G') {
+                throw new AnnoLibException("Texture source is not a PNG: " + path + " on " + entry.source());
+            }
+        }
+
+        private Path targetPath(ResourceLocation target) {
+            return outputRoot.resolve(target.getNamespace())
+                    .resolve("textures")
+                    .resolve(target.getPath() + ".png");
+        }
+
+        private static Path findResourceRoot(PackOutput output) {
+            Path generated = output.getOutputFolder();
+            if (generated != null) {
+                Path src = generated.getParent() == null ? null : generated.getParent().getParent();
+                if (src != null) {
+                    Path candidate = src.resolve("main/resources");
+                    if (Files.isDirectory(candidate)) {
+                        return candidate;
+                    }
+                }
+            }
+            Path fallback = Path.of("src/main/resources");
+            if (Files.isDirectory(fallback)) {
+                return fallback;
+            }
+            return generated != null ? generated : fallback;
+        }
     }
 
     /**
@@ -766,7 +978,7 @@ public final class AnnoLibData {
                 }
 
                 ResourceLocation texture = resolveTexture(entry, "item");
-                if (!textureExists(existing, texture)) {
+                if (!textureWillBeGenerated(entry) && !textureExists(existing, texture)) {
                     AnnoLib.LOGGER.warn("[AnnoLib] Skipping item model for {}: texture {} not found", id, texture);
                     continue;
                 }
@@ -802,7 +1014,7 @@ public final class AnnoLibData {
                 Block block = (Block) entry.value();
                 ResourceLocation id = entry.id();
                 ResourceLocation texture = resolveTexture(entry, "block");
-                if (!textureExists(existing, texture)) {
+                if (!textureWillBeGenerated(entry) && !textureExists(existing, texture)) {
                     AnnoLib.LOGGER.warn("[AnnoLib] Skipping block model for {}: texture {} not found", id, texture);
                     continue;
                 }

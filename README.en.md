@@ -19,6 +19,7 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 - **Automatic BlockItem**: blocks register a matching `BlockItem` by default; this can be disabled.
 - **Language datagen**: `@Translation` writes `en_us.json`, `zh_cn.json`, and any additional locale; `@Lang` writes arbitrary translation keys without `@Register`.
 - **Model datagen**: item models, blockstates, `cube_all`, stairs/slab/fence models, and BlockItem models.
+- **Texture datagen**: `@Texture` copies static PNGs; `@AnimatedTexture` composes frame PNGs into a vertical texture and writes `.png.mcmeta`.
 - **Spawn eggs and entity attributes**: `@SpawnEgg` registers the egg item; `@EntityAttributes` registers default entity attributes.
 - **Tags**: `@Tag` generates item/block tags, including `c:` common tags and explicit targets for existing entries.
 - **Recipes**: `@ShapedRecipe` / `@ShapelessRecipe` generate crafting recipes; `@CookingRecipe` / `@StonecuttingRecipe` generate cooking and stonecutting recipes with advancements.
@@ -41,6 +42,8 @@ An annotation-driven registration library for NeoForge **1.21.1**.
 | `@Translation` | field / class | Generate `en_us`, `zh_cn`, and other locale keys |
 | `@Lang` | field / class | Generate language entries for arbitrary translation keys without `@Register` |
 | `@Model` | field / class | Generate item/block models and blockstates; `type` supports `CUBE_ALL`, `STAIRS`, `SLAB`, `FENCE` |
+| `@Texture` | field / class | Copy a static PNG into generated resources for `@Model` |
+| `@AnimatedTexture` | field / class | Compose frame PNGs into a vertical texture and write `.png.mcmeta`; also supports an existing strip |
 | `@SpawnEgg` | `EntityType` field / class | Register a spawn egg with colors, model, language, and optional creative tab |
 | `@EntityAttributes` | class | Register default entity attributes through `EntityAttributeCreationEvent` |
 | `@Tag` | field / class | Generate ITEM / BLOCK tags, including `targets` for existing entries |
@@ -116,21 +119,21 @@ gradlew.bat :testmod:runClient
 Release artifacts:
 
 ```text
-annolib/build/libs/annolib-1.4.0.jar          # NeoForge mod; contains the API classes
-annolib/build/libs/annolib-1.4.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.4.0.jar # optional Mixin behavior extension
-annolib-mixin/build/libs/annolib-mixin-1.4.0-sources.jar
-api/build/libs/annolib-api-1.4.0.jar          # optional compile-time API artifact
-api/build/libs/annolib-api-1.4.0-sources.jar
+annolib/build/libs/annolib-1.5.0.jar          # NeoForge mod; contains the API classes
+annolib/build/libs/annolib-1.5.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.5.0.jar # optional Mixin behavior extension
+annolib-mixin/build/libs/annolib-mixin-1.5.0-sources.jar
+api/build/libs/annolib-api-1.5.0.jar          # optional compile-time API artifact
+api/build/libs/annolib-api-1.5.0-sources.jar
 ```
 
 Only these jars are needed at runtime:
 
 ```text
 mods/
-├── annolib-1.4.0.jar
+├── annolib-1.5.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.4.0.jar   # optional; only for Mixin behavior support
+└── annolib-mixin-1.5.0.jar   # optional; only for Mixin behavior support
 ```
 
 `annolib` declares `scannerlib >= 1.1.0` in `neoforge.mods.toml`. ScannerLib is not embedded in the AnnoLib jar.
@@ -161,7 +164,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.4.0"
+    implementation "io.anno:annolib:1.5.0"
 }
 ```
 
@@ -169,7 +172,7 @@ For libraries that only need the API surface:
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.4.0"
+    compileOnly "io.anno:annolib-api:1.5.0"
 }
 ```
 
@@ -196,7 +199,7 @@ In your `src/main/resources/META-INF/neoforge.mods.toml`:
 [[dependencies.your_mod_id]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.4.0,)"
+versionRange = "[1.5.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -322,7 +325,7 @@ context.value();        // current object; afterRegister sees the registered obj
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.4.0.jar` only if you need it.
+`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.5.0.jar` only if you need it.
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -419,6 +422,40 @@ public static final Block RUBY_FENCE = new FenceBlock(...);
   - `FENCE`: post/side models, multipart blockstate, and inventory model; the block must be a `FenceBlock`.
 - Stairs, slabs, and fences currently use one texture for all faces. Use `generate = false` if you need separate side/top/bottom textures.
 - Other custom block shapes should use `generate = false`.
+
+### `@Texture` / `@AnimatedTexture`
+
+`@Texture` copies a static PNG; `@AnimatedTexture` composes frame PNGs into a vertical strip and writes `.png.mcmeta`:
+
+```java
+@Register("ruby")
+@Model
+@Texture(source = "assets/testmod/textures/item/ruby.png")
+public static final Item RUBY = ...;
+
+@Register("ruby_animated")
+@Model
+@AnimatedTexture(
+        frames = {
+                "assets/testmod/textures/item/ruby.png",
+                "assets/testmod/textures/item/ruby_apple.png"
+        },
+        frametime = 10
+)
+public static final Item RUBY_ANIMATED = ...;
+```
+
+- `source` / `frames` / `strip` are relative to `src/main/resources`; `src/main/animations` is tried as a fallback.
+- Empty `target` uses `item/<id>` for items and `block/<id>` for blocks.
+- `@Texture` copies a static PNG.
+- `@AnimatedTexture` supports three modes:
+  - `frames = {...}`: compose a vertical PNG and write `frames`, `frametime`, and `interpolate`.
+  - `strip = "...png"`: copy a pre-composed strip and only write `.mcmeta`.
+  - Both empty: only write `.mcmeta`; the target PNG must already exist.
+- All frames must be square and the same size; `frametime` is in ticks (20 ticks = 1 second).
+- Output: `src/generated/resources/assets/<modid>/textures/<target>.png` and `.png.mcmeta`.
+- When `@Model(texture = ...)` is empty, the model uses the generated target automatically.
+- GIF conversion is not included in this version; export GIFs to frame PNGs first.
 
 ### `@SpawnEgg`
 
@@ -953,12 +990,13 @@ For field entries, use the field directly; `AnnoLib.get` is unnecessary.
 Verified on the development machine:
 
 - `gradlew.bat build` succeeds
-- `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, item/block tags, shaped/shapeless/cooking/stonecutting recipes, and fuel/compost data maps
-- `testmod/validate-datagen.ps1` checks 70 generated files and contents; all pass
-- Server `TestAudit` checks 35 registration/tag/recipe/data-map/attribute/component/tooltip/entity-attribute/command/config/Mixin items; 35/35 pass
+- `:testmod:runData` generates language files, item models, block models, blockstates (including stairs/slab/fence), spawn egg models, static/animated textures, item/block tags, shaped/shapeless/cooking/stonecutting recipes, and fuel/compost data maps
+- `testmod/validate-datagen.ps1` checks 78 generated files and contents; all pass
+- Server `TestAudit` checks 36 registration/tag/recipe/data-map/attribute/component/tooltip/entity-attribute/texture/command/config/Mixin items; 36/36 pass
 - 1.2.0 release validation: a locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
-- Client `TestClientAudit` checks 10 key mapping/creative tab/resource/lang/config/tooltip-localization items; 10/10 pass
+- Client `TestClientAudit` checks 13 key mapping/creative tab/resource/lang/config/tooltip-localization/texture items; 13/13 pass
 - `:annolib:test` runs 15 unit tests; all pass
+- `@Texture` generates `ruby_copied.png`; `@AnimatedTexture` generates a 16x32 `ruby_animated.png` and a `.png.mcmeta` with `frametime=10`
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
 - `@ItemComponents` sets the vanilla apple max stack to 16
@@ -996,6 +1034,8 @@ gradlew.bat :testmod:runClient
 | `@Translation` | `en_us` / `zh_cn` / `ja_jp` keys and content |
 | `@Lang` | arbitrary key generation in en/zh; the client tooltip uses the key for localized text |
 | `@Model` | item models, stairs/slab/fence blockstates, block models, spawn egg model |
+| `@Texture` | static PNG copied to the target path |
+| `@AnimatedTexture` | frames composed into a 16x32 vertical PNG with correct `.mcmeta` frametime/frames |
 | `@SpawnEgg` | egg item, entity type, model, language |
 | `@EntityAttributes` | `testmod:ruby_cow` default max health is 30 |
 | `@Tag` | entry tags, item/block tags, `targets` for vanilla items |

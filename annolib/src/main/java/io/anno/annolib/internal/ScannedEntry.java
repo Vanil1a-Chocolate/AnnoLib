@@ -40,6 +40,8 @@ public final class ScannedEntry {
     private final boolean blockItem;
     private final Class<? extends EntryFactory> factoryClass;
     private final ModelData model;
+    private final TextureData texture;
+    private final AnimatedTextureData animatedTexture;
     private final TranslationData translation;
     private final List<TagData> tags;
     private final List<RecipeData> recipes;
@@ -57,7 +59,8 @@ public final class ScannedEntry {
                         String memberName, String path, String namespace, Class<?> declaredType,
                         String explicitRegistry, Class<?> explicitType, String tab, boolean blockItem,
                         Class<? extends EntryFactory> factoryClass,
-                        ModelData model, TranslationData translation, List<TagData> tags,
+                        ModelData model, TextureData texture, AnimatedTextureData animatedTexture,
+                        TranslationData translation, List<TagData> tags,
                         List<RecipeData> recipes, SpawnEggData spawnEgg, FuelData fuel,
                         CompostableData compostable, FlammableData flammable) {
         this.ownerModId = ownerModId;
@@ -74,6 +77,8 @@ public final class ScannedEntry {
         this.blockItem = blockItem;
         this.factoryClass = factoryClass;
         this.model = model;
+        this.texture = texture;
+        this.animatedTexture = animatedTexture;
         this.translation = translation;
         this.tags = List.copyOf(tags);
         this.recipes = List.copyOf(recipes);
@@ -137,6 +142,14 @@ public final class ScannedEntry {
 
     public ModelData model() {
         return model;
+    }
+
+    public TextureData texture() {
+        return texture;
+    }
+
+    public AnimatedTextureData animatedTexture() {
+        return animatedTexture;
     }
 
     public TranslationData translation() {
@@ -569,6 +582,26 @@ public final class ScannedEntry {
                 }
             }
             return List.copyOf(result);
+        }
+    }
+
+    public record TextureData(String source, ResourceLocation target) {
+    }
+
+    public record AnimatedTextureData(
+            List<String> frames,
+            String strip,
+            ResourceLocation target,
+            int frametime,
+            boolean interpolate
+    ) {
+        public AnimatedTextureData {
+            frames = List.copyOf(frames);
+        }
+
+        /** True when the provider writes a PNG, not only a .mcmeta file. */
+        public boolean generatesTexture() {
+            return !frames.isEmpty() || !strip.isEmpty();
         }
     }
 

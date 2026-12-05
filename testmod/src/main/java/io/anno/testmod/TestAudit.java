@@ -140,6 +140,8 @@ public final class TestAudit {
         check("item_attributes.tags", new ItemStack(Items.IRON_SWORD).getAttributeModifiers().modifiers().stream()
                 .anyMatch(entry -> entry.attribute().value() == ModAttributes.MANA
                         && entry.modifier().amount() == 10.0D));
+        check("texture.items", BuiltInRegistries.ITEM.containsKey(id("ruby_copied"))
+                && BuiltInRegistries.ITEM.containsKey(id("ruby_animated")));
 
         FakePlayer fakePlayer = FakePlayerFactory.getMinecraft(server.overworld());
         ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);

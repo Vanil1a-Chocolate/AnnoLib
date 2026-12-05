@@ -22,6 +22,7 @@
 - **自动 BlockItem**：方块默认自动注册同 id 的 `BlockItem`，可以关闭。
 - **语言生成**：`@Translation` 生成 `en_us.json`、`zh_cn.json` 以及任意其他语言；`@Lang` 为任意 translation key 生成语言，不要求 `@Register`。
 - **模型生成**：物品模型（普通/手持）、方块 blockstate、`cube_all` 方块模型、楼梯/台阶/栅栏模型、BlockItem 模型。
+- **贴图生成**：`@Texture` 复制静态 PNG；`@AnimatedTexture` 将多帧 PNG 合成竖向纹理并生成 `.png.mcmeta`。
 - **刷怪蛋与实体属性**：`@SpawnEgg` 为实体自动注册刷怪蛋物品；`@EntityAttributes` 注册实体默认属性。
 - **Tag 生成**：`@Tag` 生成 item/block tag，支持 `c:` 公共 tag 和自定义 tag。
 - **配方生成**：`@ShapedRecipe` / `@ShapelessRecipe` 生成有序/无序合成配方；`@CookingRecipe` / `@StonecuttingRecipe` 生成烹饪和切石机配方及进度。
@@ -45,6 +46,8 @@
 | `@Translation` | 字段 / 类 | 生成 `en_us`、`zh_cn` 及其他 locale 的语言键 |
 | `@Lang` | 字段 / 类 | 为任意 translation key 生成语言文件，不要求 `@Register` |
 | `@Model` | 字段 / 类 | 生成物品模型、方块模型和 blockstate；`type` 支持 `CUBE_ALL` / `STAIRS` / `SLAB` / `FENCE` |
+| `@Texture` | 字段 / 类 | 复制静态 PNG 到生成资源，供 `@Model` 使用 |
+| `@AnimatedTexture` | 字段 / 类 | 多帧 PNG 合成竖向纹理并生成 `.png.mcmeta`；也支持已有竖条 |
 | `@SpawnEgg` | `EntityType` 字段 / 类 | 自动注册刷怪蛋物品，生成颜色、模型、语言和创造栏条目 |
 | `@EntityAttributes` | 类 | 通过 `EntityAttributeCreationEvent` 注册实体默认属性 |
 | `@Tag` | 字段 / 类 | 生成 ITEM / BLOCK tag，支持 `c:` 公共 tag 和 `targets` 给已有条目加 tag |
@@ -120,21 +123,21 @@ gradlew.bat :testmod:runClient
 发布产物：
 
 ```text
-annolib/build/libs/annolib-1.4.0.jar          # NeoForge mod，内含 API
-annolib/build/libs/annolib-1.4.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.4.0.jar # 可选：Mixin 行为扩展
-annolib-mixin/build/libs/annolib-mixin-1.4.0-sources.jar
-api/build/libs/annolib-api-1.4.0.jar          # 可选：只编译 API 时使用
-api/build/libs/annolib-api-1.4.0-sources.jar
+annolib/build/libs/annolib-1.5.0.jar          # NeoForge mod，内含 API
+annolib/build/libs/annolib-1.5.0-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.5.0.jar # 可选：Mixin 行为扩展
+annolib-mixin/build/libs/annolib-mixin-1.5.0-sources.jar
+api/build/libs/annolib-api-1.5.0.jar          # 可选：只编译 API 时使用
+api/build/libs/annolib-api-1.5.0-sources.jar
 ```
 
 运行时只需要安装：
 
 ```text
 mods/
-├── annolib-1.4.0.jar
+├── annolib-1.5.0.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.4.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
+└── annolib-mixin-1.5.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
 ```
 
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
@@ -165,7 +168,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.4.0"
+    implementation "io.anno:annolib:1.5.0"
 }
 ```
 
@@ -173,7 +176,7 @@ dependencies {
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.4.0"
+    compileOnly "io.anno:annolib-api:1.5.0"
 }
 ```
 
@@ -198,7 +201,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.4.0,)"
+versionRange = "[1.5.0,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -324,7 +327,7 @@ context.value();        // 当前对象；afterRegister 时是已注册对象
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.4.0.jar` 时才生效。
+`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.5.0.jar` 时才生效。
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -421,6 +424,40 @@ public static final Block RUBY_FENCE = new FenceBlock(...);
   - `FENCE`：自动生成 post/side 模型、multipart blockstate 和物品栏模型；方块必须是 `FenceBlock`。
 - 楼梯/台阶/栅栏当前使用同一张纹理作为所有面；需要不同侧面/顶面时请使用 `generate = false` 自行生成。
 - 其他自定义形状的方块请使用 `generate = false` 并自行生成。
+
+### `@Texture` / `@AnimatedTexture`
+
+`@Texture` 复制静态 PNG；`@AnimatedTexture` 把多帧 PNG 合成竖向纹理并生成 `.png.mcmeta`：
+
+```java
+@Register("ruby")
+@Model
+@Texture(source = "assets/testmod/textures/item/ruby.png")
+public static final Item RUBY = ...;
+
+@Register("ruby_animated")
+@Model
+@AnimatedTexture(
+        frames = {
+                "assets/testmod/textures/item/ruby.png",
+                "assets/testmod/textures/item/ruby_apple.png"
+        },
+        frametime = 10
+)
+public static final Item RUBY_ANIMATED = ...;
+```
+
+- `source` / `frames` / `strip` 相对于 `src/main/resources`；找不到时会再尝试 `src/main/animations`。
+- `target` 为空时，物品默认 `item/<id>`，方块默认 `block/<id>`。
+- `@Texture` 只复制静态 PNG。
+- `@AnimatedTexture` 有三种模式：
+  - `frames = {...}`：把多张帧图合成竖向 PNG，并写入 `frames`、`frametime`、`interpolate`。
+  - `strip = "...png"`：复制已拼好的竖向 PNG，只写 `.mcmeta`。
+  - `frames` 和 `strip` 都为空：只写 `.mcmeta`，要求目标 PNG 已存在。
+- 所有帧必须是正方形、尺寸一致；`frametime` 单位为 tick，20 tick = 1 秒。
+- 生成位置：`src/generated/resources/assets/<modid>/textures/<target>.png` 和 `.png.mcmeta`。
+- `@Model(texture = ...)` 为空时自动使用生成纹理的目标路径。
+- 第一版不把 GIF 自动转成 PNG；GIF 需要先导出为多帧 PNG。
 
 ### `@SpawnEgg`
 
@@ -955,12 +992,13 @@ AnnoLib.allTabs();
 本仓库在开发机上已验证：
 
 - `gradlew.bat build` 构建通过
-- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、item/block tag、shaped/shapeless/烹饪/切石机配方和燃料/堆肥数据映射
-- `testmod/validate-datagen.ps1` 检查 70 项生成文件和内容，全部通过
-- 服务端 `TestAudit` 检查 35 项注册、tag、配方、数据映射、属性、组件、描述、实体属性、命令、配置和 Mixin 行为，35/35 通过
+- `gradlew.bat :testmod:runData` 正常生成 lang、物品模型、方块模型、blockstate（含楼梯/台阶/栅栏）、刷怪蛋模型、静态/动态贴图、item/block tag、shaped/shapeless/烹饪/切石机配方和燃料/堆肥数据映射
+- `testmod/validate-datagen.ps1` 检查 78 项生成文件和内容，全部通过
+- 服务端 `TestAudit` 检查 36 项注册、tag、配方、数据映射、属性、组件、描述、实体属性、贴图、命令、配置和 Mixin 行为，36/36 通过
 - 1.2.0 发布验证：使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
-- 客户端 `TestClientAudit` 检查 10 项按键、创造栏、资源、lang、配置和 tooltip 本地化，10/10 通过
+- 客户端 `TestClientAudit` 检查 13 项按键、创造栏、资源、lang、配置、tooltip 本地化和贴图资源，13/13 通过
 - `:annolib:test` 单元测试 15 项通过
+- `@Texture` 生成 `ruby_copied.png`；`@AnimatedTexture` 生成 16×32 的 `ruby_animated.png` 和 `frametime=10` 的 `.png.mcmeta`
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
 - 服务端日志确认 `@ItemComponents` 把 `minecraft:apple` 的默认堆叠数改为 16
@@ -1000,6 +1038,8 @@ gradlew.bat :testmod:runClient
 | `@Translation` | `en_us` / `zh_cn` / `ja_jp` 语言键和内容 |
 | `@Lang` | 任意 key 的 en/zh 语言键生成，客户端 tooltip 使用该 key 显示本地化文本 |
 | `@Model` | 物品模型、楼梯/台阶/栅栏 blockstate、block 模型、刷怪蛋模型 |
+| `@Texture` | 静态 PNG 复制到目标路径 |
+| `@AnimatedTexture` | 多帧合成为 16×32 竖向 PNG，`.mcmeta` 的 frametime/frames 正确 |
 | `@SpawnEgg` | 刷怪蛋物品、实体类型、模型和语言 |
 | `@EntityAttributes` | `testmod:ruby_cow` 默认最大生命值为 30 |
 | `@Tag` | 条目 tag、block/item tag、`targets` 给原版物品加 tag |

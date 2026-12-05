@@ -59,6 +59,12 @@ public final class TestClientAudit {
                 ResourceLocation.fromNamespaceAndPath("testmod", "blockstates/ruby_stairs.json")).isPresent());
         check("resource.spawn_egg_model", resources.getResource(
                 ResourceLocation.fromNamespaceAndPath("testmod", "models/item/ruby_cow_spawn_egg.json")).isPresent());
+        check("resource.texture_static", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "textures/item/ruby_copied.png")).isPresent());
+        check("resource.texture_animated", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "textures/item/ruby_animated.png")).isPresent());
+        check("resource.texture_animated_meta", resources.getResource(
+                ResourceLocation.fromNamespaceAndPath("testmod", "textures/item/ruby_animated.png.mcmeta")).isPresent());
         check("resource.lang_en", resources.getResource(
                 ResourceLocation.fromNamespaceAndPath("testmod", "lang/en_us.json")).isPresent());
         check("resource.lang_zh", resources.getResource(

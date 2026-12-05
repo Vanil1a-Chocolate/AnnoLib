@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.5.0
+
+### 贴图生成
+
+- 新增 `@Texture`：复制静态 PNG 到生成资源
+- 新增 `@AnimatedTexture`：多帧 PNG 合成竖向纹理并生成 `.png.mcmeta`
+- 支持已有竖向 PNG：`strip = "..."`
+- 支持只写 `.mcmeta`：`frames` 和 `strip` 都为空
+- `target` 为空时，物品默认 `item/<id>`，方块默认 `block/<id>`
+- `@Model` 的 `texture` 为空时自动使用生成纹理的目标路径
+- 源文件相对 `src/main/resources`，找不到时回退到 `src/main/animations`
+- 第一版不做 GIF 自动转换
+
+### 测试
+
+- 服务端 `TestAudit`：36 项，36/36 通过
+- 客户端 `TestClientAudit`：13 项，13/13 通过
+- `testmod/validate-datagen.ps1`：78 项生成文件检查通过
+- `annolib:test`：15 项单元测试通过
+
+### 安装要求
+
+- Minecraft 1.21.1
+- NeoForge 21.1.222+
+- Java 21
+- 运行时安装 `annolib-1.5.0.jar` 和 `scannerlib-neoforge-1.1.0.jar`
+- 可选安装 `annolib-mixin-1.5.0.jar`
+
 ## 1.4.0
 
 ### 任意语言键
