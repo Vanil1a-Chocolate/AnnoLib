@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.5.1
+
+### 工程维护
+
+- 将 `AnnoLibData` 拆分为 `AnnoLibDatagen` 和独立 provider
+- 新增不可变 `EntryDeclaration`，与可变 `ScannedEntry` 分离
+- 新增 `ScanResult` 快照，datagen 不再依赖多个静态列表访问器
+- 拆出 `RegistrationService`、`InterceptorService` 以及命令/配置/实体属性/燃烧/物品属性/组件/描述服务
+- `AnnoLib` 从约 1437 行降至 121 行
+- `mod_version` 集中到根 `gradle.properties`
+- 新增 GitHub Actions CI：单元测试、datagen 校验、生成资源检查和无头服务端审计
+- 生产 NeoForge 服务器验证 Mixin：`Item.use` / `Item.useOn` 正常拦截，无需 refmap
+
+### 测试
+
+- 单元测试：16 项
+- 服务端 `TestAudit`：36/36
+- 客户端 `TestClientAudit`：13/13
+- datagen 校验：78/78
+- 生产服务端 `TestAudit`：36/36
+
+### 安装要求
+
+- Minecraft 1.21.1
+- NeoForge 21.1.222+
+- Java 21
+- 运行时安装 `annolib-1.5.1.jar` 和 `scannerlib-neoforge-1.1.0.jar`
+- 可选安装 `annolib-mixin-1.5.1.jar`
+
 ## 1.5.0
 
 ### 贴图生成

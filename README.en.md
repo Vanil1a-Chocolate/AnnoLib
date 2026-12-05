@@ -119,21 +119,21 @@ gradlew.bat :testmod:runClient
 Release artifacts:
 
 ```text
-annolib/build/libs/annolib-1.5.0.jar          # NeoForge mod; contains the API classes
-annolib/build/libs/annolib-1.5.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.5.0.jar # optional Mixin behavior extension
-annolib-mixin/build/libs/annolib-mixin-1.5.0-sources.jar
-api/build/libs/annolib-api-1.5.0.jar          # optional compile-time API artifact
-api/build/libs/annolib-api-1.5.0-sources.jar
+annolib/build/libs/annolib-1.5.1.jar          # NeoForge mod; contains the API classes
+annolib/build/libs/annolib-1.5.1-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.5.1.jar # optional Mixin behavior extension
+annolib-mixin/build/libs/annolib-mixin-1.5.1-sources.jar
+api/build/libs/annolib-api-1.5.1.jar          # optional compile-time API artifact
+api/build/libs/annolib-api-1.5.1-sources.jar
 ```
 
 Only these jars are needed at runtime:
 
 ```text
 mods/
-├── annolib-1.5.0.jar
+├── annolib-1.5.1.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.5.0.jar   # optional; only for Mixin behavior support
+└── annolib-mixin-1.5.1.jar   # optional; only for Mixin behavior support
 ```
 
 `annolib` declares `scannerlib >= 1.1.0` in `neoforge.mods.toml`. ScannerLib is not embedded in the AnnoLib jar.
@@ -164,7 +164,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.5.0"
+    implementation "io.anno:annolib:1.5.1"
 }
 ```
 
@@ -172,7 +172,7 @@ For libraries that only need the API surface:
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.5.0"
+    compileOnly "io.anno:annolib-api:1.5.1"
 }
 ```
 
@@ -199,7 +199,7 @@ In your `src/main/resources/META-INF/neoforge.mods.toml`:
 [[dependencies.your_mod_id]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.5.0,)"
+versionRange = "[1.5.1,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -325,7 +325,7 @@ context.value();        // current object; afterRegister sees the registered obj
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.5.0.jar` only if you need it.
+`annolib-mixin` is an optional Mixin behavior module. It intercepts `Item.use` / `Item.useOn` on vanilla and modded items. It is not a dependency of the main AnnoLib jar; install `annolib-mixin-1.5.1.jar` only if you need it.
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -996,7 +996,7 @@ Verified on the development machine:
 - 1.2.0 release validation: a locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
 - Client `TestClientAudit` checks 13 key mapping/creative tab/resource/lang/config/tooltip-localization/texture items; 13/13 pass
 - `:annolib:test` runs 16 unit tests; all pass
-- Production validation: an independent NeoForge 21.1.222 server loaded `annolib-1.5.0` + `annolib-mixin-1.5.0` + `scannerlib-1.1.0` + `testmod-1.5.0`; the Mixin intercepted `Item.use` / `Item.useOn`, and `TestAudit` passed 36/36 with no refmap
+- Production validation: an independent NeoForge 21.1.222 server loaded `annolib-1.5.1` + `annolib-mixin-1.5.1` + `scannerlib-1.1.0` + `testmod-1.5.1`; the Mixin intercepted `Item.use` / `Item.useOn`, and `TestAudit` passed 36/36 with no refmap
 - `@Texture` generates `ruby_copied.png`; `@AnimatedTexture` generates a 16x32 `ruby_animated.png` and a `.png.mcmeta` with `frametime=10`
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`

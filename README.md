@@ -123,21 +123,21 @@ gradlew.bat :testmod:runClient
 发布产物：
 
 ```text
-annolib/build/libs/annolib-1.5.0.jar          # NeoForge mod，内含 API
-annolib/build/libs/annolib-1.5.0-sources.jar
-annolib-mixin/build/libs/annolib-mixin-1.5.0.jar # 可选：Mixin 行为扩展
-annolib-mixin/build/libs/annolib-mixin-1.5.0-sources.jar
-api/build/libs/annolib-api-1.5.0.jar          # 可选：只编译 API 时使用
-api/build/libs/annolib-api-1.5.0-sources.jar
+annolib/build/libs/annolib-1.5.1.jar          # NeoForge mod，内含 API
+annolib/build/libs/annolib-1.5.1-sources.jar
+annolib-mixin/build/libs/annolib-mixin-1.5.1.jar # 可选：Mixin 行为扩展
+annolib-mixin/build/libs/annolib-mixin-1.5.1-sources.jar
+api/build/libs/annolib-api-1.5.1.jar          # 可选：只编译 API 时使用
+api/build/libs/annolib-api-1.5.1-sources.jar
 ```
 
 运行时只需要安装：
 
 ```text
 mods/
-├── annolib-1.5.0.jar
+├── annolib-1.5.1.jar
 ├── scannerlib-neoforge-1.1.0.jar
-└── annolib-mixin-1.5.0.jar   # 可选，仅使用 Mixin 行为扩展时安装
+└── annolib-mixin-1.5.1.jar   # 可选，仅使用 Mixin 行为扩展时安装
 ```
 
 `annolib` 的 `neoforge.mods.toml` 已声明 `scannerlib >= 1.1.0`，缺失时 NeoForge 会在启动日志中提示。当前不把 ScannerLib 打进 AnnoLib jar。
@@ -168,7 +168,7 @@ repositories {
 }
 
 dependencies {
-    implementation "io.anno:annolib:1.5.0"
+    implementation "io.anno:annolib:1.5.1"
 }
 ```
 
@@ -176,7 +176,7 @@ dependencies {
 
 ```groovy
 dependencies {
-    compileOnly "io.anno:annolib-api:1.5.0"
+    compileOnly "io.anno:annolib-api:1.5.1"
 }
 ```
 
@@ -201,7 +201,7 @@ dependencies {
 [[dependencies.你的modid]]
 modId = "annolib"
 type = "required"
-versionRange = "[1.5.0,)"
+versionRange = "[1.5.1,)"
 ordering = "AFTER"
 side = "BOTH"
 ```
@@ -327,7 +327,7 @@ context.value();        // 当前对象；afterRegister 时是已注册对象
 
 ### `@MixinItemBehavior`
 
-`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.5.0.jar` 时才生效。
+`annolib-mixin` 是可选的 Mixin 行为扩展模块，用于拦截原版和其他模组物品的行为。它不是主 jar 的依赖，只有安装 `annolib-mixin-1.5.1.jar` 时才生效。
 
 ```java
 @MixinItemBehavior(items = "minecraft:diamond_sword")
@@ -998,7 +998,7 @@ AnnoLib.allTabs();
 - 1.2.0 发布验证：使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
 - 客户端 `TestClientAudit` 检查 13 项按键、创造栏、资源、lang、配置、tooltip 本地化和贴图资源，13/13 通过
 - `:annolib:test` 单元测试 16 项通过
-- 生产环境验证：独立 NeoForge 21.1.222 服务器加载 `annolib-1.5.0` + `annolib-mixin-1.5.0` + `scannerlib-1.1.0` + `testmod-1.5.0`，Mixin 成功拦截 `Item.use` / `Item.useOn`，`TestAudit` 36/36；无需 refmap
+- 生产环境验证：独立 NeoForge 21.1.222 服务器加载 `annolib-1.5.1` + `annolib-mixin-1.5.1` + `scannerlib-1.1.0` + `testmod-1.5.1`，Mixin 成功拦截 `Item.use` / `Item.useOn`，`TestAudit` 36/36；无需 refmap
 - `@Texture` 生成 `ruby_copied.png`；`@AnimatedTexture` 生成 16×32 的 `ruby_animated.png` 和 `frametime=10` 的 `.png.mcmeta`
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性
