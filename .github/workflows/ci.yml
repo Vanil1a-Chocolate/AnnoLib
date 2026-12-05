@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and unit tests
+        run: .\gradlew.bat :annolib:test :annolib-mixin:build :testmod:build --no-daemon --console=plain
+
+      - name: Generate data
+        run: .\gradlew.bat :testmod:runData --no-daemon --console=plain
+
+      - name: Validate generated data
+        shell: powershell
+        run: ./testmod/validate-datagen.ps1
+
+      - name: Check generated resources are up to date
+        shell: powershell
+        run: |
+          $changes = git status --porcelain
+          if ($changes) {
+            Write-Output $changes
+            git diff
+            exit 1
+          }
+
+      - name: Accept Minecraft EULA
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path testmod/runs/server | Out-Null
+          Set-Content -Path testmod/runs/server/eula.txt -Value "eula=true"
+
+      - name: Server audit
+        run: .\gradlew.bat :testmod:runServer -PauditExit --no-daemon --console=plain
+        timeout-minutes: 15

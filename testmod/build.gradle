@@ -30,6 +30,9 @@ runs {
     }
     server {
         systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        if (project.hasProperty('auditExit')) {
+            systemProperty 'testmod.audit.exit', 'true'
+        }
         argument '--nogui'
     }
     data {

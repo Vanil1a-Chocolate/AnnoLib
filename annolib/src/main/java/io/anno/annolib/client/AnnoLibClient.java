@@ -1,6 +1,7 @@
 package io.anno.annolib.client;
 
 import io.anno.annolib.AnnoLib;
+import io.anno.annolib.datagen.AnnoLibDatagen;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -27,7 +28,7 @@ public final class AnnoLibClient {
                 if (bus != null) {
                     // Run after the owning mod's own GatherDataEvent listeners so language
                     // merging sees their providers first.
-                    bus.addListener(EventPriority.LOWEST, AnnoLibData::onGatherData);
+                    bus.addListener(EventPriority.LOWEST, AnnoLibDatagen::onGatherData);
                 }
             });
         }

@@ -33,6 +33,7 @@ dependencies {
     compileOnly project(':api')
     embeddedApi project(':api')
     testImplementation project(':api')
+    testImplementation "io.scannerlib:scannerlib-api:${scannerlib_version}"
     compileOnly "io.scannerlib:scannerlib-api:${scannerlib_version}"
     implementation "net.neoforged:neoforge:${neo_version}"
 

@@ -186,7 +186,24 @@ public final class TestAudit {
 
         LOGGER.info("[test-audit] {} passed, {} failed", passed, failed);
         if (failed > 0) {
+            if (Boolean.getBoolean("testmod.audit.exit")) {
+                Runtime.getRuntime().halt(1);
+            }
             throw new IllegalStateException("AnnoLib test audit failed: " + failed + " check(s)");
+        }
+        if (Boolean.getBoolean("testmod.audit.exit")) {
+            LOGGER.info("[test-audit] stopping server after successful audit");
+            Thread exit = new Thread(() -> {
+                try {
+                    Thread.sleep(5000L);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                Runtime.getRuntime().halt(0);
+            }, "testmod-audit-exit");
+            exit.setDaemon(true);
+            exit.start();
+            server.execute(server::stopServer);
         }
     }
 
