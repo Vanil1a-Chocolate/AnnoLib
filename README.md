@@ -997,7 +997,8 @@ AnnoLib.allTabs();
 - 服务端 `TestAudit` 检查 36 项注册、tag、配方、数据映射、属性、组件、描述、实体属性、贴图、命令、配置和 Mixin 行为，36/36 通过
 - 1.2.0 发布验证：使用本地 Maven 发布的 `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` 在独立工程启动服务端，`TestAudit` 26/26 通过
 - 客户端 `TestClientAudit` 检查 13 项按键、创造栏、资源、lang、配置、tooltip 本地化和贴图资源，13/13 通过
-- `:annolib:test` 单元测试 15 项通过
+- `:annolib:test` 单元测试 16 项通过
+- 生产环境验证：独立 NeoForge 21.1.222 服务器加载 `annolib-1.5.0` + `annolib-mixin-1.5.0` + `scannerlib-1.1.0` + `testmod-1.5.0`，Mixin 成功拦截 `Item.use` / `Item.useOn`，`TestAudit` 36/36；无需 refmap
 - `@Texture` 生成 `ruby_copied.png`；`@AnimatedTexture` 生成 16×32 的 `ruby_animated.png` 和 `frametime=10` 的 `.png.mcmeta`
 - `testmod` 生成 `neoforge/data_maps/item/furnace_fuels.json`（`ruby` 1600 tick）和 `compostables.json`（`ruby_apple` 0.65）
 - 服务端日志确认 `@Flammable` 对 `testmod:ruby_fence` 应用了 `5/20` 燃烧属性

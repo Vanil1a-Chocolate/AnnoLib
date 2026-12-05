@@ -995,7 +995,8 @@ Verified on the development machine:
 - Server `TestAudit` checks 36 registration/tag/recipe/data-map/attribute/component/tooltip/entity-attribute/texture/command/config/Mixin items; 36/36 pass
 - 1.2.0 release validation: a locally published `annolib-1.2.0.jar` + `scannerlib-neoforge-1.1.0.jar` starts in an independent project; core `TestAudit` 26/26
 - Client `TestClientAudit` checks 13 key mapping/creative tab/resource/lang/config/tooltip-localization/texture items; 13/13 pass
-- `:annolib:test` runs 15 unit tests; all pass
+- `:annolib:test` runs 16 unit tests; all pass
+- Production validation: an independent NeoForge 21.1.222 server loaded `annolib-1.5.0` + `annolib-mixin-1.5.0` + `scannerlib-1.1.0` + `testmod-1.5.0`; the Mixin intercepted `Item.use` / `Item.useOn`, and `TestAudit` passed 36/36 with no refmap
 - `@Texture` generates `ruby_copied.png`; `@AnimatedTexture` generates a 16x32 `ruby_animated.png` and a `.png.mcmeta` with `frametime=10`
 - Fuel data map: `ruby` burns for 1600 ticks; compost data map: `ruby_apple` chance 0.65
 - `@Flammable` applies 5/20 to `testmod:ruby_fence`
