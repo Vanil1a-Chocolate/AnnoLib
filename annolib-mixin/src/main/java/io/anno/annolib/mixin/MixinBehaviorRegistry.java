@@ -1,5 +1,6 @@
 package io.anno.annolib.mixin;
 
+import io.anno.annolib.internal.ItemMatcher;
 import io.anno.annolib.mixin.api.ItemUseHandler;
 import io.anno.annolib.mixin.api.ItemUseOnHandler;
 import io.anno.annolib.mixin.api.MixinItemBehavior;
@@ -7,9 +8,7 @@ import io.anno.annolib.mixin.api.MixinUseContext;
 import io.scannerlib.api.AnnotationHit;
 import io.scannerlib.api.AnnotationScan;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
@@ -154,52 +153,7 @@ public final class MixinBehaviorRegistry {
             String source
     ) {
         private boolean matches(ItemStack stack) {
-            ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-            if (id == null) {
-                return false;
-            }
-            if (mods.length > 0) {
-                boolean matched = false;
-                for (String mod : mods) {
-                    if (mod != null && !mod.isBlank() && mod.equals(id.getNamespace())) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) {
-                    return false;
-                }
-            }
-            if (items.length > 0) {
-                boolean matched = false;
-                for (String pattern : items) {
-                    if (pattern == null || pattern.isBlank()) {
-                        continue;
-                    }
-                    if (pattern.endsWith("*")
-                            ? id.toString().startsWith(pattern.substring(0, pattern.length() - 1))
-                            : pattern.equals(id.toString())) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) {
-                    return false;
-                }
-            }
-            if (!tags.isEmpty()) {
-                boolean matched = false;
-                for (ResourceLocation tag : tags) {
-                    if (stack.is(TagKey.create(Registries.ITEM, tag))) {
-                        matched = true;
-                        break;
-                    }
-                }
-                if (!matched) {
-                    return false;
-                }
-            }
-            return true;
+            return ItemMatcher.matches(mods, items, stack) && ItemMatcher.matchesTags(tags, stack);
         }
     }
 }

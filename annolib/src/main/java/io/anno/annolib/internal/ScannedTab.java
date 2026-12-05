@@ -9,11 +9,11 @@ public final class ScannedTab {
     private final String ownerModId;
     private final ResourceLocation id;
     private final String icon;
-    private final ScannedEntry.TranslationData translation;
+    private final EntryDeclaration.TranslationData translation;
     private final String source;
 
     public ScannedTab(String ownerModId, ResourceLocation id, String icon,
-                      ScannedEntry.TranslationData translation, String source) {
+                      EntryDeclaration.TranslationData translation, String source) {
         this.ownerModId = ownerModId;
         this.id = id;
         this.icon = icon == null ? "" : icon;
@@ -33,7 +33,7 @@ public final class ScannedTab {
         return icon;
     }
 
-    public ScannedEntry.TranslationData translation() {
+    public EntryDeclaration.TranslationData translation() {
         return translation;
     }
 

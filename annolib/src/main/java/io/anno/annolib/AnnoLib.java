@@ -21,7 +21,9 @@ import io.anno.annolib.api.RegistryType;
 import io.anno.annolib.client.AnnoLibKeyMappings;
 import io.anno.annolib.internal.AnnotationScanner;
 import io.anno.annolib.internal.AnnoLibException;
+import io.anno.annolib.internal.EntryDeclaration;
 import io.anno.annolib.internal.ItemMatcher;
+import io.anno.annolib.internal.ScanResult;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedLang;
 import io.anno.annolib.internal.ScannedRecipe;
@@ -119,6 +121,7 @@ public class AnnoLib {
     private static final Map<Class<?>, ScannedEntry> BY_ANNOTATED_CLASS = new ConcurrentHashMap<>();
     private static final Map<Block, Item> BLOCK_ITEMS = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, List<ScannedEntry>> TAB_CONTENTS = new LinkedHashMap<>();
+    private static volatile ScanResult scanResult = ScanResult.empty();
 
     private static volatile boolean scanned;
     private static volatile boolean prepared;
@@ -205,8 +208,7 @@ public class AnnoLib {
         }
 
         try {
-            AnnotationScanner.Result result = AnnotationScanner.scan();
-            ENTRIES.addAll(result.entries());
+            ScanResult result = AnnotationScanner.scan();            ENTRIES.addAll(result.entries());
             TABS.addAll(result.tabs());
             LANGS.addAll(result.langs());
             RECIPES.addAll(result.recipes());
@@ -229,6 +231,7 @@ public class AnnoLib {
             LOGGER.info("[AnnoLib] Scanned {} entries, {} creative tabs, {} lang keys and {} standalone recipes from loaded mods",
                     ENTRIES.size(), TABS.size(), LANGS.size(), RECIPES.size());
             // Publish the scan only after the lists and indexes are complete.
+            scanResult = result;
             scanned = true;
         } catch (AnnoLibException e) {
             throw e;
@@ -1089,7 +1092,7 @@ public class AnnoLib {
         }
 
         for (ScannedEntry entry : ENTRIES) {
-            ScannedEntry.SpawnEggData data = entry.spawnEgg();
+            EntryDeclaration.SpawnEggData data = entry.spawnEgg();
             if (data == null || entry.spawnEggItem() != null) {
                 continue;
             }
@@ -1222,7 +1225,7 @@ public class AnnoLib {
     private static void applyFlammables() {
         FireBlock fire = null;
         for (ScannedEntry entry : ENTRIES) {
-            ScannedEntry.FlammableData data = entry.flammable();
+            EntryDeclaration.FlammableData data = entry.flammable();
             if (data == null) {
                 continue;
             }
@@ -1403,34 +1406,10 @@ public class AnnoLib {
     }
 
     /** Internal accessor used by the datagen integration. */
-    public static List<ScannedEntry> allEntries() {
+    public static ScanResult scanResult() {
         if (!scanned) {
-            return List.of();
+            return ScanResult.empty();
         }
-        return List.copyOf(ENTRIES);
-    }
-
-    /** Internal accessor used by the datagen integration. */
-    public static List<ScannedTab> allTabs() {
-        if (!scanned) {
-            return List.of();
-        }
-        return List.copyOf(TABS);
-    }
-
-    /** Internal accessor used by the datagen integration. */
-    public static List<ScannedLang> allLangs() {
-        if (!scanned) {
-            return List.of();
-        }
-        return List.copyOf(LANGS);
-    }
-
-    /** Internal accessor used by the datagen integration. */
-    public static List<ScannedRecipe> allRecipes() {
-        if (!scanned) {
-            return List.of();
-        }
-        return List.copyOf(RECIPES);
+        return scanResult;
     }
 }

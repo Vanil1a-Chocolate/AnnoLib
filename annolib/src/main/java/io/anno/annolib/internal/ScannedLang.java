@@ -6,7 +6,7 @@ package io.anno.annolib.internal;
 public record ScannedLang(
         String ownerModId,
         String key,
-        ScannedEntry.TranslationData translation,
+        EntryDeclaration.TranslationData translation,
         String source
 ) {
 }

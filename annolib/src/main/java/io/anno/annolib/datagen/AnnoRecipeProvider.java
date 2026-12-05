@@ -1,6 +1,7 @@
 package io.anno.annolib.datagen;
 
 import io.anno.annolib.AnnoLib;
+import io.anno.annolib.internal.EntryDeclaration;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedRecipe;
 import net.minecraft.core.HolderLookup;
@@ -44,7 +45,7 @@ final class AnnoRecipeProvider extends RecipeProvider {
     @Override
     protected void buildRecipes(RecipeOutput output) {
         for (ScannedEntry entry : entries) {
-            for (ScannedEntry.RecipeData recipe : entry.recipes()) {
+            for (EntryDeclaration.RecipeData recipe : entry.recipes()) {
                 if (!markSeen(recipe.id(), entry.source())) {
                     continue;
                 }
@@ -54,9 +55,9 @@ final class AnnoRecipeProvider extends RecipeProvider {
                             recipe.id(), recipe.result());
                     continue;
                 }
-                if (recipe instanceof ScannedEntry.ShapedRecipeData shaped) {
+                if (recipe instanceof EntryDeclaration.ShapedRecipeData shaped) {
                     buildShaped(output, shaped, result);
-                } else if (recipe instanceof ScannedEntry.ShapelessRecipeData shapeless) {
+                } else if (recipe instanceof EntryDeclaration.ShapelessRecipeData shapeless) {
                     buildShapeless(output, shapeless, result);
                 }
             }
@@ -88,7 +89,7 @@ final class AnnoRecipeProvider extends RecipeProvider {
         return true;
     }
 
-    private void buildShaped(RecipeOutput output, ScannedEntry.ShapedRecipeData recipe, Item result) {
+    private void buildShaped(RecipeOutput output, EntryDeclaration.ShapedRecipeData recipe, Item result) {
         ShapedRecipeBuilder builder = ShapedRecipeBuilder.shaped(
                 RecipeCategory.MISC, result, recipe.count());
         for (String row : recipe.pattern()) {
@@ -109,7 +110,7 @@ final class AnnoRecipeProvider extends RecipeProvider {
         builder.save(output, recipe.id());
     }
 
-    private void buildShapeless(RecipeOutput output, ScannedEntry.ShapelessRecipeData recipe, Item result) {
+    private void buildShapeless(RecipeOutput output, EntryDeclaration.ShapelessRecipeData recipe, Item result) {
         ShapelessRecipeBuilder builder = ShapelessRecipeBuilder.shapeless(
                 RecipeCategory.MISC, result, recipe.count());
         Ingredient first = null;

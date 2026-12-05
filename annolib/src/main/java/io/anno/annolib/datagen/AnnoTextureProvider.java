@@ -4,6 +4,7 @@ import com.google.common.hash.Hashing;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.anno.annolib.internal.AnnoLibException;
+import io.anno.annolib.internal.EntryDeclaration;
 import io.anno.annolib.internal.ScannedEntry;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
@@ -66,7 +67,7 @@ final class AnnoTextureProvider implements DataProvider {
     }
 
     private void writeStatic(ScannedEntry entry, CachedOutput cache) throws IOException {
-        ScannedEntry.TextureData texture = entry.texture();
+        EntryDeclaration.TextureData texture = entry.texture();
         Path source = sourcePath(texture.source(), entry);
         byte[] bytes = Files.readAllBytes(source);
         assertPng(bytes, source, entry);
@@ -75,7 +76,7 @@ final class AnnoTextureProvider implements DataProvider {
     }
 
     private void writeAnimated(ScannedEntry entry, CachedOutput cache) throws IOException {
-        ScannedEntry.AnimatedTextureData animated = entry.animatedTexture();
+        EntryDeclaration.AnimatedTextureData animated = entry.animatedTexture();
         Path target = targetPath(animated.target());
         if (!animated.frames().isEmpty()) {
             List<BufferedImage> frames = new ArrayList<>();

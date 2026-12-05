@@ -42,11 +42,7 @@ public final class AnnotationScanner {
     private AnnotationScanner() {
     }
 
-    public record Result(List<ScannedEntry> entries, List<ScannedTab> tabs,
-                         List<ScannedLang> langs, List<ScannedRecipe> recipes) {
-    }
-
-    public static Result scan() {
+    public static ScanResult scan() {
         AnnotationIndex index = AnnotationScan.index();
         if (!index.scannedAnnotationNames().contains(Register.class.getName())) {
             throw new AnnoLibException("ScannerLib did not index @Register. Ensure scannerlib is installed and "
@@ -85,7 +81,7 @@ public final class AnnotationScanner {
 
         rejectDuplicateLangs(langs);
         rejectDuplicateRecipes(recipes);
-        return new Result(List.copyOf(entries), List.copyOf(tabs), List.copyOf(langs), List.copyOf(recipes));
+        return new ScanResult(entries, tabs, langs, recipes);
     }
 
     private static ScannedEntry readEntry(AnnotationHit hit) {
@@ -183,30 +179,32 @@ public final class AnnotationScanner {
         Class<?> explicitType = register.type() == Object.class ? null : register.type();
         Class<? extends EntryFactory> factoryClass = register.factory() == EntryFactory.class
                 ? null : register.factory();
-        ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
-        ScannedEntry.ModelData modelData = ScannedEntry.ModelData.from(model);
+        EntryDeclaration.TranslationData translationData = EntryDeclaration.TranslationData.from(translation, path);
+        EntryDeclaration.ModelData modelData = EntryDeclaration.ModelData.from(model);
         if (texture != null && animatedTexture != null) {
             throw new AnnoLibException("@Texture and @AnimatedTexture cannot be used together on " + hit.source());
         }
-        ScannedEntry.TextureData textureData = readTextureData(texture, namespace, path, declaredType, hit.source());
-        ScannedEntry.AnimatedTextureData animatedTextureData = readAnimatedTextureData(
+        EntryDeclaration.TextureData textureData = readTextureData(texture, namespace, path, declaredType, hit.source());
+        EntryDeclaration.AnimatedTextureData animatedTextureData = readAnimatedTextureData(
                 animatedTexture, namespace, path, declaredType, hit.source());
-        List<ScannedEntry.TagData> tagData = ScannedEntry.TagData.from(tag, hit.source());
-        List<ScannedEntry.RecipeData> recipeData = ScannedEntry.RecipeData.from(
+        List<EntryDeclaration.TagData> tagData = EntryDeclaration.TagData.from(tag, hit.source());
+        List<EntryDeclaration.RecipeData> recipeData = EntryDeclaration.RecipeData.from(
                 shapedRecipe, shapelessRecipe, namespace, path, hit.source());
-        ScannedEntry.SpawnEggData spawnEggData = ScannedEntry.SpawnEggData.from(
+        EntryDeclaration.SpawnEggData spawnEggData = EntryDeclaration.SpawnEggData.from(
                 spawnEgg, namespace, path, hit.source());
-        ScannedEntry.FuelData fuelData = ScannedEntry.FuelData.from(fuel, hit.source());
-        ScannedEntry.CompostableData compostableData = ScannedEntry.CompostableData.from(
+        EntryDeclaration.FuelData fuelData = EntryDeclaration.FuelData.from(fuel, hit.source());
+        EntryDeclaration.CompostableData compostableData = EntryDeclaration.CompostableData.from(
                 compostable, hit.source());
-        ScannedEntry.FlammableData flammableData = ScannedEntry.FlammableData.from(
+        EntryDeclaration.FlammableData flammableData = EntryDeclaration.FlammableData.from(
                 flammable, hit.source());
 
-        return new ScannedEntry(hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
+        EntryDeclaration declaration = new EntryDeclaration(
+                hit.ownerModId(), targetType == ElementType.FIELD, annotatedClass, className,
                 memberName, path, namespace, declaredType, explicitRegistry, explicitType,
                 register.tab().trim(), register.blockItem(), factoryClass, modelData, textureData,
                 animatedTextureData, translationData, tagData, recipeData, spawnEggData, fuelData,
                 compostableData, flammableData);
+        return new ScannedEntry(declaration);
     }
 
     private static List<ScannedLang> readLangs(AnnotationHit hit) {
@@ -232,7 +230,7 @@ public final class AnnotationScanner {
     private static ScannedLang readLang(AnnotationHit hit, String rawKey, String en, String zhCn, String[] other) {
         String key = validateLangKey(rawKey, hit.source());
         String fallback = fallbackSegment(key);
-        ScannedEntry.TranslationData translation = ScannedEntry.TranslationData.from(en, zhCn, other, fallback);
+        EntryDeclaration.TranslationData translation = EntryDeclaration.TranslationData.from(en, zhCn, other, fallback);
         return new ScannedLang(hit.ownerModId(), key, translation, hit.source());
     }
 
@@ -292,7 +290,7 @@ public final class AnnotationScanner {
         }
     }
 
-    private static ScannedEntry.TextureData readTextureData(Texture texture, String namespace, String path,
+    private static EntryDeclaration.TextureData readTextureData(Texture texture, String namespace, String path,
                                                             Class<?> declaredType, String source) {
         if (texture == null) {
             return null;
@@ -303,10 +301,10 @@ public final class AnnotationScanner {
         }
         ResourceLocation target = resolveTextureTarget(texture.target(), namespace, path,
                 declaredType, source, "@Texture");
-        return new ScannedEntry.TextureData(textureSource, target);
+        return new EntryDeclaration.TextureData(textureSource, target);
     }
 
-    private static ScannedEntry.AnimatedTextureData readAnimatedTextureData(
+    private static EntryDeclaration.AnimatedTextureData readAnimatedTextureData(
             AnimatedTexture annotation, String namespace, String path,
             Class<?> declaredType, String source) {
         if (annotation == null) {
@@ -331,7 +329,7 @@ public final class AnnotationScanner {
 
         ResourceLocation target = resolveTextureTarget(annotation.target(), namespace, path,
                 declaredType, source, "@AnimatedTexture");
-        return new ScannedEntry.AnimatedTextureData(frames, strip, target,
+        return new EntryDeclaration.AnimatedTextureData(frames, strip, target,
                 annotation.frametime(), annotation.interpolate());
     }
 
@@ -474,7 +472,7 @@ public final class AnnotationScanner {
         }
 
         Translation translation = hit.readAnnotation(Translation.class);
-        ScannedEntry.TranslationData translationData = ScannedEntry.TranslationData.from(translation, path);
+        EntryDeclaration.TranslationData translationData = EntryDeclaration.TranslationData.from(translation, path);
         return new ScannedTab(hit.ownerModId(), id, icon, translationData, hit.className());
     }
 

@@ -28,11 +28,11 @@ class AnnotationDataTest {
     @Test
     void parsesShapedRecipe() {
         ShapedRecipe annotation = ValidShaped.class.getAnnotation(ShapedRecipe.class);
-        List<ScannedEntry.RecipeData> data = ScannedEntry.RecipeData.from(annotation, null,
+        List<EntryDeclaration.RecipeData> data = EntryDeclaration.RecipeData.from(annotation, null,
                 "testmod", "ruby_block", "test");
 
         assertEquals(1, data.size());
-        ScannedEntry.ShapedRecipeData recipe = (ScannedEntry.ShapedRecipeData) data.getFirst();
+        EntryDeclaration.ShapedRecipeData recipe = (EntryDeclaration.ShapedRecipeData) data.getFirst();
         assertEquals(ResourceLocation.fromNamespaceAndPath("testmod", "ruby_block"), recipe.id());
         assertEquals(List.of("###", "###", "###"), recipe.pattern());
         assertEquals("#", recipe.key().keySet().iterator().next().toString());
@@ -41,13 +41,13 @@ class AnnotationDataTest {
 
     @Test
     void rejectsInvalidShapedRecipes() {
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.RecipeData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.RecipeData.from(
                 InvalidShapedWidth.class.getAnnotation(ShapedRecipe.class), null,
                 "testmod", "bad", "test"));
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.RecipeData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.RecipeData.from(
                 InvalidShapedSymbol.class.getAnnotation(ShapedRecipe.class), null,
                 "testmod", "bad", "test"));
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.RecipeData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.RecipeData.from(
                 InvalidShapedCount.class.getAnnotation(ShapedRecipe.class), null,
                 "testmod", "bad", "test"));
     }
@@ -55,10 +55,10 @@ class AnnotationDataTest {
     @Test
     void parsesShapelessRecipe() {
         ShapelessRecipe annotation = ValidShapeless.class.getAnnotation(ShapelessRecipe.class);
-        List<ScannedEntry.RecipeData> data = ScannedEntry.RecipeData.from(null, annotation,
+        List<EntryDeclaration.RecipeData> data = EntryDeclaration.RecipeData.from(null, annotation,
                 "testmod", "ruby", "test");
 
-        ScannedEntry.ShapelessRecipeData recipe = (ScannedEntry.ShapelessRecipeData) data.getFirst();
+        EntryDeclaration.ShapelessRecipeData recipe = (EntryDeclaration.ShapelessRecipeData) data.getFirst();
         assertEquals(ResourceLocation.fromNamespaceAndPath("testmod", "ruby"), recipe.result());
         assertEquals(List.of("testmod:ruby_block"), recipe.ingredients());
         assertEquals(9, recipe.count());
@@ -66,27 +66,27 @@ class AnnotationDataTest {
 
     @Test
     void rejectsInvalidShapelessRecipe() {
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.RecipeData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.RecipeData.from(
                 null, EmptyShapeless.class.getAnnotation(ShapelessRecipe.class),
                 "testmod", "bad", "test"));
     }
 
     @Test
     void parsesTagsForBothTypes() {
-        List<ScannedEntry.TagData> tags = ScannedEntry.TagData.from(
+        List<EntryDeclaration.TagData> tags = EntryDeclaration.TagData.from(
                 ValidTags.class.getAnnotation(Tag.class), "test");
 
         assertEquals(List.of(
-                new ScannedEntry.TagData(TagType.ITEM, "c:gems/ruby"),
-                new ScannedEntry.TagData(TagType.BLOCK, "c:gems/ruby")
+                new EntryDeclaration.TagData(TagType.ITEM, "c:gems/ruby"),
+                new EntryDeclaration.TagData(TagType.BLOCK, "c:gems/ruby")
         ), tags);
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.TagData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.TagData.from(
                 InvalidTag.class.getAnnotation(Tag.class), "test"));
     }
 
     @Test
     void parsesSpawnEggData() {
-        ScannedEntry.SpawnEggData data = ScannedEntry.SpawnEggData.from(
+        EntryDeclaration.SpawnEggData data = EntryDeclaration.SpawnEggData.from(
                 ValidSpawnEgg.class.getAnnotation(SpawnEgg.class), "testmod", "ruby_cow", "test");
 
         assertEquals(ResourceLocation.fromNamespaceAndPath("testmod", "ruby_cow_spawn_egg"), data.id());
@@ -96,9 +96,9 @@ class AnnotationDataTest {
 
     @Test
     void parsesModelAndTranslationDefaults() {
-        ScannedEntry.ModelData model = ScannedEntry.ModelData.from(null);
+        EntryDeclaration.ModelData model = EntryDeclaration.ModelData.from(null);
         assertEquals(ModelType.CUBE_ALL, model.type());
-        assertEquals("Ruby Sword", ScannedEntry.TranslationData.from(null, "ruby_sword").en());
+        assertEquals("Ruby Sword", EntryDeclaration.TranslationData.from(null, "ruby_sword").en());
     }
 
     @Test
@@ -140,13 +140,13 @@ class AnnotationDataTest {
 
     @Test
     void parsesArbitraryLangFallbacks() {
-        ScannedEntry.TranslationData data = ScannedEntry.TranslationData.from(
+        EntryDeclaration.TranslationData data = EntryDeclaration.TranslationData.from(
                 "", "", new String[]{"ja_jp=マナ", "zh_cn=魔力"}, "mana");
         assertEquals("Mana", data.en());
         assertEquals("魔力", data.zhCn());
         assertTrue(data.others().containsKey("ja_jp"));
 
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.TranslationData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.TranslationData.from(
                 "", "", new String[]{"bad locale=text"}, "mana"));
     }
 
@@ -160,21 +160,21 @@ class AnnotationDataTest {
 
     @Test
     void validatesDataMapRanges() {
-        assertEquals(1600, ScannedEntry.FuelData.from(
+        assertEquals(1600, EntryDeclaration.FuelData.from(
                 ValidFuel.class.getAnnotation(Fuel.class), "test").burnTime());
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.FuelData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.FuelData.from(
                 InvalidFuel.class.getAnnotation(Fuel.class), "test"));
 
-        assertEquals(0.5F, ScannedEntry.CompostableData.from(
+        assertEquals(0.5F, EntryDeclaration.CompostableData.from(
                 ValidCompostable.class.getAnnotation(Compostable.class), "test").chance());
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.CompostableData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.CompostableData.from(
                 InvalidCompostable.class.getAnnotation(Compostable.class), "test"));
 
-        assertEquals(5, ScannedEntry.FlammableData.from(
+        assertEquals(5, EntryDeclaration.FlammableData.from(
                 ValidFlammable.class.getAnnotation(Flammable.class), "test").encouragement());
-        assertThrows(AnnoLibException.class, () -> ScannedEntry.FlammableData.from(
+        assertThrows(AnnoLibException.class, () -> EntryDeclaration.FlammableData.from(
                 InvalidFlammable.class.getAnnotation(Flammable.class), "test"));
-        assertNull(ScannedEntry.FlammableData.from(null, "test"));
+        assertNull(EntryDeclaration.FlammableData.from(null, "test"));
     }
 
     @ShapedRecipe(pattern = {"###", "###", "###"}, key = {"#=testmod:ruby"})

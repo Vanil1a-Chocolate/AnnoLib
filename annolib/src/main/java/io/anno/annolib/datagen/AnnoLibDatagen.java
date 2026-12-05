@@ -4,6 +4,8 @@ import io.anno.annolib.AnnoLib;
 import io.anno.annolib.api.Tag;
 import io.anno.annolib.api.TagType;
 import io.anno.annolib.internal.AnnoLibException;
+import io.anno.annolib.internal.EntryDeclaration;
+import io.anno.annolib.internal.ScanResult;
 import io.anno.annolib.internal.ScannedEntry;
 import io.anno.annolib.internal.ScannedLang;
 import io.anno.annolib.internal.ScannedRecipe;
@@ -50,16 +52,17 @@ public final class AnnoLibDatagen {
             return;
         }
 
-        List<ScannedEntry> entries = AnnoLib.allEntries().stream()
+        ScanResult scan = AnnoLib.scanResult();
+        List<ScannedEntry> entries = scan.entries().stream()
                 .filter(entry -> entry.namespace().equals(modId) && entry.value() != null)
                 .toList();
-        List<ScannedTab> tabs = AnnoLib.allTabs().stream()
+        List<ScannedTab> tabs = scan.tabs().stream()
                 .filter(tab -> tab.id().getNamespace().equals(modId))
                 .toList();
-        List<ScannedLang> langs = AnnoLib.allLangs().stream()
+        List<ScannedLang> langs = scan.langs().stream()
                 .filter(lang -> lang.ownerModId().equals(modId))
                 .toList();
-        List<ScannedRecipe> recipes = AnnoLib.allRecipes().stream()
+        List<ScannedRecipe> recipes = scan.recipes().stream()
                 .filter(recipe -> recipe.ownerModId().equals(modId))
                 .toList();
         if (entries.isEmpty() && tabs.isEmpty() && langs.isEmpty() && recipes.isEmpty()) {
@@ -149,7 +152,7 @@ public final class AnnoLibDatagen {
                             AnnoLib.LOGGER.warn("[AnnoLib] Skipping block tags for {}: value is not a Block", entry);
                             continue;
                         }
-                        for (ScannedEntry.TagData tag : entry.tags()) {
+                        for (EntryDeclaration.TagData tag : entry.tags()) {
                             if (tag.type() == TagType.BLOCK) {
                                 tag(BlockTags.create(DatagenSupport.resolveTagId(entry, tag.id()))).add(block);
                             }
@@ -192,7 +195,7 @@ public final class AnnoLibDatagen {
                         if (item == null) {
                             continue;
                         }
-                        for (ScannedEntry.TagData tag : entry.tags()) {
+                        for (EntryDeclaration.TagData tag : entry.tags()) {
                             if (tag.type() == TagType.ITEM) {
                                 tag(ItemTags.create(DatagenSupport.resolveTagId(entry, tag.id()))).add(item);
                             }
