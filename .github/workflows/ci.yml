@@ -48,6 +48,10 @@ jobs:
         shell: powershell
         run: ./testmod/validate-datagen.ps1
 
+      - name: Remove ScannerLib checkout
+        shell: powershell
+        run: Remove-Item -Recurse -Force scannerlib
+
       - name: Check generated resources are up to date
         shell: powershell
         run: |
