@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -26,6 +26,17 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Checkout ScannerLib
+        uses: actions/checkout@v4
+        with:
+          repository: Vanil1a-Chocolate/ScannerLib
+          ref: v1.1.0
+          path: scannerlib
+
+      - name: Publish ScannerLib to Maven Local
+        working-directory: scannerlib
+        run: .\gradlew.bat :api:publishToMavenLocal :neoforge:publishToMavenLocal --no-daemon --console=plain
 
       - name: Build and unit tests
         run: .\gradlew.bat :annolib:test :annolib-mixin:build :testmod:build --no-daemon --console=plain
